@@ -250,6 +250,7 @@ standard should prescribe them is a separate question and is not answered here.
 | F157 | `SP038` reported a negative it could not establish: a fresh clone has no hook by construction, so every adopter claiming `local_hook` would have failed CI 30 days after install. `DR-74`'s rule, applied to the case `DR-74` missed | high | Closed — `ACT-096` (`DR-84`), 2026-09-11; answers `H24`; see the body |
 | F162 | The built distribution declared no `readme`, so the PyPI project page would have rendered the summary line and then blank space — and `pyproject.toml` carried a comment asserting that PyPI rendered the README | medium | Closed — `ACT-103`, 2026-09-11; see the body |
 | F163 | `requires-python = ">=3.9"` was **false**, not merely untested: `jsonschema==4.26.0` is a hard dependency requiring `>=3.10`, so the package could never install on 3.9 — and the wrong declaration gave the reader a worse error than the right one would have | medium | Closed — `ACT-104`, 2026-09-11. Raised `low`/`Accepted` hours earlier and reassessed; see the body |
+| F182 | `dependabot-alerts-check.yml` has never once read the Dependabot alerts API: all ten scheduled runs, 2026-09-21 to 2026-11-23, reported *"Could not reach the Dependabot alerts API"* and went green, while alert #1 (`GHSA-6w46-j5rx-g56g`, pytest, medium) has been open since 2026-09-08. The only report of the failure was a Slack post nobody has read since 2026-10-31 | medium | Open — `hermes#ACT-295` removed Slack and made the failure turn the run red; the credential is `H32`; see the body |
 | F181 | `CHANGELOG.md` does not announce `SP061`, a blocking, never-graced check that fails an adopter with a repeated YAML key on upgrade, even inside the grace window (`DR-89`). It says nothing of the other two adopter-visible changes since `0.18.0` either (`ACT-113`'s `SP039` fix, `ACT-116`'s `adopt` refusal). Its `## Unreleased` section still holds `0.16.1`-era items above the `0.18.0` heading. The only safeguard is step 5 of the release skill, and it has already missed once, at `0.18.0` | medium | Closed — `ACT-117`, 2026-09-24: changelog reconciled, and entries now land with the change; see the body |
 | F180 | `adopt --edit`, `--repin` and `--answers` read with `safe_load` and then rewrite a whole profile, so a repeated key was resolved to its last value and the first dropped **silently**: an `--edit` of `owner` changed a repeated `display_name` and recorded only the `owner` change. Established by effect against this repository's own profile, with a negative control. The wizard-side twin of `F179`, left out of scope by `DR-89` and named there as untested | medium | Closed — `ACT-116`, 2026-09-24; see the body |
 | F179 | `governance/application-profile.yaml` declares `adoption.hook_chain` twice — `DR-66`'s (`ACT-064`) and `F177`'s (`ACT-113`) — and PyYAML keeps the last without warning, so every tool reads the stale `DR-66` rationale describing a local `core.hooksPath` this machine does not have. `SP038` is unaffected (both name the same gate); the record is not. Nothing rejects a duplicate key, in this profile or an adopter's | medium | Closed — `ACT-115` (`DR-89`), 2026-09-24: the profile corrected, and the checker now refuses a repeated key as `SP061`; see the body |
@@ -1625,6 +1626,44 @@ records fail the control's schema is never proposed; otherwise nothing is propos
 field is asked with its seed row first.
 
 **Closed by `ACT-054` (`DR-51` (5)), 2026-09-02.** a record directory is proposed only where its name carries the control's words and every YAML record in it passes the control's schema (`discover.register_dirs_that_fit`, judged against the vendored schema, which is why `adopt` runs only on an installed repository); otherwise nothing is proposed and the field is asked with its seed row first; the fitting directories lead the offer. Found on the way: a directory named for a control that holds no records yet - which is what every seeded directory is - was not offered at all, so a seed would have vanished from the offer the moment it was created; such a directory is offered now. `tests/test_discover.py::test_record_directories_and_archived_documents_are_never_proposed`, seen to fail on all four controls.
+
+## F182 — The Dependabot check has never read the API it exists to read, and reported that only to Slack
+
+**Severity: medium. Open.** Recorded 2026-11-28 under `hermes#ACT-295` (removing Slack from this
+repository's workflows), which found it.
+
+`dependabot-alerts-check.yml` was added on 2026-09-20 (`hermes#ACT-214`) so that open Dependabot
+alerts would reach the maintainer without a manual check. Its API call has failed on every run.
+Established from the run history and the annotations on each run's job:
+
+```
+$ gh run list --workflow dependabot-alerts-check.yml --limit 20     # 10 runs, all "success"
+$ gh api repos/pipoventures/surfaceplate/check-runs/<job>/annotations -q '.[].message'
+Could not reach the Dependabot alerts API. This establishes NOTHING about whether alerts exist.
+```
+
+That annotation is on all ten runs, 2026-09-21 to 2026-11-23. Meanwhile the same endpoint, read
+with the maintainer's own token on 2026-11-28, returns one open alert: #1, `GHSA-6w46-j5rx-g56g`,
+`pytest` in `pyproject.toml`, severity medium, open since 2026-09-08. (`F131` already records that
+`pytest` is held back by `pytest-textual-snapshot`; this finding is about the check, not the alert.)
+
+**Why it stayed invisible.** The step wrote the failure as a `::warning::` and exited 0, so every
+run was green. The only place it said the API had failed was a post to Slack `#controls`, and the
+maintainer left Slack on 2026-10-31 (hermes `ACT-295`). From then on, the check was silent in a way
+that looked exactly like a passing one, which is the case the control's own comment was written to
+prevent.
+
+**What is fixed, and what is not.** `hermes#ACT-295` removed the Slack posts and moved their
+content into the job status: open alerts fail the run, and so does an API or parse failure, because
+a green run is the only other thing anyone sees. Each run writes a one-line step summary. The run
+prints the API's error text, which the old step captured and discarded, so the next run shows why
+the call fails.
+
+**Not fixed: the call itself.** The workflow uses the default `GITHUB_TOKEN` with
+`security-events: read`. It is not established that this token can read Dependabot alerts at all;
+the error text was never printed, so the cause is unknown. Until it is resolved the run will go red
+every Monday on the API failure. That is the honest result, not a regression: it was already
+failing, and now it says so. A different credential is a human decision (`H32`).
 
 ## F181 — The changelog does not announce a breaking check, and its one safeguard has already missed once
 

@@ -1,21 +1,32 @@
 name: Dependabot alerts check (scheduled)
 
-# Weekly summary of open Dependabot alerts, posted to Slack. Mirrors
-# secret-scan-history.yml's pattern deliberately: an open vulnerability is
-# not this workflow's fault to gate a build on, so it cannot meaningfully
-# "fail" -- which means an if: failure() step would never fire for it. So
-# this speaks UNCONDITIONALLY to #controls every run -- ran, N open
-# alert(s) -- so its silence means the check did not run, not that nothing
-# was found. A non-zero count additionally pings #alerts, since a real
-# open vulnerability is exactly the kind of thing that should interrupt.
+# Weekly check of open Dependabot alerts. An open vulnerability is not a
+# build's fault, so this is not a gate on any branch: it is a scheduled
+# control, and its job status is its only output.
+#
+#   - 0 open alerts             -> green.
+#   - 1+ open alerts            -> red, naming the count and how many are
+#                                  high/critical.
+#   - API unreachable/unparsed  -> red. A response this step cannot read
+#                                  establishes nothing, and a green run would
+#                                  read as a clean scan.
+#
+# A red run reaches the maintainer through GitHub's own failed-workflow email
+# (for a scheduled workflow, sent to whoever last changed its cron line). Every
+# run, green or red, stays in this workflow's run history with a step summary,
+# so an absent run is visible as an absent run rather than as a pass.
 #
 # hermes#ACT-214, 2026-09-20 -- added because Dependabot alerts previously
 # reached nobody automatically; the operator was checking them by hand via
-# the CLI on his own cadence.
+# the CLI on his own cadence. hermes#ACT-295, 2026-11-28 -- the Slack posts
+# (#controls every run, #alerts on a finding) were removed when the operator
+# left Slack, and the outcomes they carried moved into the job status (F182).
 #
 # Requires `security-events: read` to call the Dependabot alerts API
 # (docs.github.com/en/rest/dependabot/alerts). Uses the default
-# GITHUB_TOKEN scoped to this repository -- no new credential.
+# GITHUB_TOKEN scoped to this repository -- no new credential. F182: every
+# run from its first to 2026-11-23 failed to reach that API with this token,
+# so whether the token can read it at all is open.
 
 on:
   schedule:
@@ -35,49 +46,38 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Query open Dependabot alerts and notify Slack
+      - name: Query open Dependabot alerts
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SLACK_WEBHOOK_CONTROLS: ${{ secrets.SLACK_WEBHOOK_CONTROLS }}
-          SLACK_WEBHOOK_ALERTS: ${{ secrets.SLACK_WEBHOOK_ALERTS }}
         run: |
           set -euo pipefail
 
-          post_controls() {
-            [ -n "$SLACK_WEBHOOK_CONTROLS" ] || return 0
-            curl -fsSL -X POST -H 'Content-type: application/json' \
-              --data "{\"text\":\"$1\"}" "$SLACK_WEBHOOK_CONTROLS" \
-              || echo "::warning::failed to post to #controls"
-          }
-          post_alerts() {
-            [ -n "$SLACK_WEBHOOK_ALERTS" ] || return 0
-            curl -fsSL -X POST -H 'Content-type: application/json' \
-              --data "{\"text\":\"$1\"}" "$SLACK_WEBHOOK_ALERTS" \
-              || echo "::warning::failed to post to #alerts"
-          }
+          summary() { printf '%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"; }
 
           # A response this step cannot read or parse must not be reported
           # as a clean scan -- same discipline as secret-scan-history.yml's
-          # "Summarise findings" step, for the same reason.
+          # "Summarise findings" step, for the same reason. It fails the run,
+          # because a green run is the only other thing anyone would see.
           if ! alerts_json="$(gh api "repos/$REPO/dependabot/alerts?state=open&per_page=100" 2>&1)"; then
-            echo "::warning::Could not reach the Dependabot alerts API. This establishes NOTHING about whether alerts exist."
-            post_controls "$REPO Dependabot check: ran, but the API call FAILED — this establishes nothing. Investigate the workflow, not the result."
-            exit 0
+            printf 'API response: %s\n' "$alerts_json"
+            echo "::error::Could not reach the Dependabot alerts API. This establishes NOTHING about whether alerts exist. Investigate the workflow, not the result."
+            summary "Dependabot check: ran, but the API call FAILED. This establishes nothing about whether alerts exist."
+            exit 1
           fi
 
           if ! count="$(printf '%s' "$alerts_json" | jq 'length')"; then
-            echo "::warning::Dependabot alerts response could not be parsed. This establishes NOTHING about whether alerts exist."
-            post_controls "$REPO Dependabot check: ran, but the response could not be PARSED — this establishes nothing. Investigate the workflow, not the result."
-            exit 0
+            echo "::error::Dependabot alerts response could not be parsed. This establishes NOTHING about whether alerts exist. Investigate the workflow, not the result."
+            summary "Dependabot check: ran, but the response could not be PARSED. This establishes nothing about whether alerts exist."
+            exit 1
           fi
 
           if [ "$count" -gt 0 ]; then
             high="$(printf '%s' "$alerts_json" | jq '[.[] | select(.security_advisory.severity == "high" or .security_advisory.severity == "critical")] | length')"
-            echo "::warning::$count open Dependabot alert(s), $high high/critical."
-            post_controls "$REPO Dependabot check: ran, $count open alert(s) ($high high/critical) — see #alerts."
-            post_alerts ":warning: *$REPO* has $count open Dependabot alert(s), $high high/critical. <https://github.com/$REPO/security/dependabot|View alerts>"
-          else
-            echo "Dependabot: no open alerts."
-            post_controls "$REPO Dependabot check: ran, 0 open alerts."
+            echo "::error::$count open Dependabot alert(s), $high high/critical: https://github.com/$REPO/security/dependabot"
+            summary "Dependabot check: ran, **$count open alert(s)**, $high high/critical. [View alerts](https://github.com/$REPO/security/dependabot)"
+            exit 1
           fi
+
+          echo "Dependabot: no open alerts."
+          summary "Dependabot check: ran, 0 open alerts."

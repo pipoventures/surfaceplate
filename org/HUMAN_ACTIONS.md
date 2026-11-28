@@ -27,6 +27,8 @@ before sending into a first-person, self-introducing post rather than the drafte
 `audit/REVIEW_INVITATION.md`'s "SENT" section for the verbatim text). The tooling-disclosure
 addition to `REVIEW_INVITATION.md` was applied before this send. **Awaiting a reply; nothing else
 to do here for now.** |
+| H31 | **Delete the two Slack webhook secrets this repository no longer uses: `SLACK_WEBHOOK_ALERTS` and `SLACK_WEBHOOK_CONTROLS`** | Deleting a secret is a credential change, reserved to the maintainer | Nothing here. No workflow in this repository references either since `hermes#ACT-295` | Both are **organisation** secrets (`pipoventures`, visibility *all repositories*, set 2026-09-24); this repository sets none of its own. Other repositories in the organisation may still reference them until their own Slack removals merge, so delete them once those have landed. `SLACK_WEBHOOK_CI`, set the same day, is not referenced here either. |
+| H32 | **Decide how the Dependabot check authenticates (`F182`)** | Choosing or issuing a credential is a human decision | `F182`. Until it is decided the scheduled run goes red every Monday on the API failure | The next red run prints the API's error text, which names the cause. Options then: keep `GITHUB_TOKEN` if the cause turns out to be something else; issue a fine-grained token or GitHub App limited to *Dependabot alerts: read* on this repository and store it as a secret; or retire the workflow and rely on GitHub's own Dependabot email, recorded as a decision. |
 
 ## Standing practices, not one-off actions
 
