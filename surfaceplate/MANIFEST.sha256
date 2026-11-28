@@ -5,7 +5,6 @@ bc46343e6f92dd2b43d17a51aa1db8bf1da4f1705b6cf5e649155c46b97d5af7  surfaceplate-0
 523fc1d0a5b8acb382213b22295fdab9e2aee6263585f1d0c2ab9e2ee7d6cf77  surfaceplate-0.18.0/.github/copilot-instructions.md
 8eb74acced89bd4c9602960be8e41fe0e29c3be604c697f61565d78857fa13ad  surfaceplate-0.18.0/.github/workflows/ai-attribution.yml
 bf32da9191d44e6ae9ada39465e8b2af5a92e6c2fbe9d5f8069c1b1eda6e0a65  surfaceplate-0.18.0/.github/workflows/dco-check.yml
-07a5be0e871b1ee28c80c594e7a7bb8885657c378d5ef9c705a29b485b5a6f85  surfaceplate-0.18.0/.github/workflows/dependabot-alerts-check.yml
 358db88d42f170031742db6ac5014b66cbd9529d2cbfeaab3c4db6375b2bf17a  surfaceplate-0.18.0/.github/workflows/front-door.yml
 a3e8cd32162e8dd71360be22c91b4d71ea3dca39034395b2da5b42bc11d7e98f  surfaceplate-0.18.0/.github/workflows/publish.yml
 e8132cdb914e187a06dd47d755c1e0b3e8818df7f788c58be56326cd5c79ae03  surfaceplate-0.18.0/.github/workflows/secret-scan.yml
