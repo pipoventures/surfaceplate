@@ -82,13 +82,13 @@ d299075a5d10eed3cf84304f7acfa7ac4e70d5517a120ea337b2006c6418da4b  surfaceplate-0
 32b9e9189082ee4c658a414340438a805b35e731e026e73a75be6d3c7288d7e9  surfaceplate-0.18.0/audit/validation/pathway-sweep-2026-09-09/D2.log
 24e3a61882dd490691765f4af656fc35f1473d2936a455c5355f3b100cc28bdd  surfaceplate-0.18.0/audit/validation/pathway-sweep-2026-09-09/D3.log
 2365ed9a9200f254e4510183d74b224255227ec50ddd10c6244843df5a61de4f  surfaceplate-0.18.0/governance/application-profile.provenance.yaml
-8115af5e42a55dd94fe93f6cf7c2b09285428309e66d2ed7cf5975854cad6e1f  surfaceplate-0.18.0/governance/application-profile.yaml
+ae70a5104fc96981921ce30161f352ceb94caec239a1dff43db76b3bc7c15a37  surfaceplate-0.18.0/governance/application-profile.yaml
 8b5560f5b41fde2b6e04014a98fd440c37f2a14fd89f89d924a4ab4ab38f4265  surfaceplate-0.18.0/governance/assurance/AE-0001-adopt-matrix.yaml
 1359ab10c28cb8d1dab57359b12bdee1cd9938c56c2a8dbcaedf42476c7af8d7  surfaceplate-0.18.0/governance/authority-map.yaml
 7da15b47e2063567122fa6ebb800111ac2f393c53e69e77c41b05fc54ed8805c  surfaceplate-0.18.0/governance/exceptions/GX-0001.yaml
 57003cb9e388b664ae6c7ecb31bf042b4addf86b41c56d1ebd4069bed793d44f  surfaceplate-0.18.0/governance/exceptions/GX-0002.yaml
-64c0e3dcdb5404ac46b71f550232422e2a337f262c89237a0460a9c956b98ac8  surfaceplate-0.18.0/org/FINDINGS.md
-35b924d0a11cf741eb0e0484fc6a13c93f8567989d422f1248bd35867dc5797c  surfaceplate-0.18.0/org/HUMAN_ACTIONS.md
+ee469f5fb56f02e8e741d39b45e34f027ffb58ffff377a5927fe0a1510089015  surfaceplate-0.18.0/org/FINDINGS.md
+fa8928db91f19ba85fdf0bb9445344563c76189ba67f9a8dcf8284dde98fb435  surfaceplate-0.18.0/org/HUMAN_ACTIONS.md
 0928e067ae689f3c7110241cb8b7709ff9879bc342fec3a15ca3985327f43fdc  surfaceplate-0.18.0/org/RELEASE_PLAN.md
 8c1e504d3cf7ca63d836876d2e3cfdabdf325af4cd0d27e99200676f1f3958c6  surfaceplate-0.18.0/org/REMEDIATION_PLAN.md
 6e6a6b16f3193cf960b85ad18ba8f356f2916f83cd3b02b67a251fcd550721b1  surfaceplate-0.18.0/org/ROLLOUT_RUNBOOK.md
