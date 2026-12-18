@@ -3712,13 +3712,10 @@ repository, and the misattributed commits are pushed history elsewhere. Both are
 with the repair commands and the prior identity recovered from history — not performed, because
 machine state is not this repository's to change.
 
-## Unreleased
+## 0.19.0 - 2026-12-18 - provider-agnostic .agents/, duplicate-key refusal, and optional-block round-tripping
 
-**This release is breaking for adopters** (`SP061`, below). Its version number is decided when the
-release is prepared, from the change set (the release skill, step 4), and is not fixed here.
-
-Entries are added **in the same pull request as the change**, not at release (`F181`). The release
-skill's step 5 checks this section rather than writing it.
+**This release is breaking for adopters** (`DR-90` / `ACT-118` and `SP061` / `DR-89`, below).
+Pre-1.0 minor increment: `1.0` remains reserved until after independent audit (`DR-79`, `H6`).
 
 ### Breaking for adopters
 
@@ -3776,3 +3773,8 @@ skill's step 5 checks this section rather than writing it.
 - **`SP039` honours a declared placeholder-scan exemption** (`ACT-113`, closing `F176`). The
   staged-snapshot check, which is the one that blocks a commit, never received the exemptions, so an
   adopter could declare one, see it acknowledged on every run, and still be refused.
+
+## Unreleased
+
+Entries are added **in the same pull request as the change**, not at release (`F181`). The
+release skill's step 5 checks this section rather than writing it.
