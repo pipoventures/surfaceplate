@@ -425,21 +425,21 @@ def test_every_agent_receives_the_skills(tmp: Path) -> None:
 
     `F29` recorded 501 lines of agent instruction sitting where no agent read them. `DR-30`'s remedy
     was one body with several emitters, and it was applied to the six INSTRUCTION documents:
-    `.github/instructions/` for Copilot, `.claude/rules/` for Claude Code. **The seven SKILL
-    documents were never emitted that way** — they install only to `.github/skills/`, and Claude
-    Code loads `.claude/skills/`.
+    `.github/instructions/` for Copilot, `.agents/rules/` (originally `.claude/rules/`, `DR-90`)
+    for coding agents. **The seven SKILL documents were never emitted that way** — they install only
+    to `.github/skills/`, and provider-agnostic agents load `.agents/skills/`.
 
     That matters because `AGENTS.md`, installed into every adopting repository, says: *".github/skills/
     defines the workflow for each kind of task. Use the matching skill. Its required inputs, gates and
-    mandatory stops are not optional."* An adopter using Claude Code was told those gates were
+    mandatory stops are not optional."* An adopter using another agent was told those gates were
     binding and handed them in a directory their agent does not load.
 
-    The skills already carry `name` and `description` front matter, which is exactly what Claude
-    Code's format needs, so this is a second destination and not a transformation.
+    The skills already carry `name` and `description` front matter, which is exactly what the
+    `.agents/skills/` format needs, so this is a second destination and not a transformation.
     """
     payload = _installer.build_payload(PAYLOAD)
     copilot = {k for k in payload if k.startswith(".github/skills/")}
-    claude = {k for k in payload if k.startswith(".claude/skills/")}
+    agents_skills = {k for k in payload if k.startswith(".agents/skills/")}
 
     check(
         "the skills are emitted for Copilot",
@@ -447,14 +447,14 @@ def test_every_agent_receives_the_skills(tmp: Path) -> None:
         f"{len(copilot)} under .github/skills/",
     )
     check(
-        "and for Claude Code, which loads a different path",
-        len(claude) == len(copilot),
-        f"{len(claude)} under .claude/skills/ against {len(copilot)} under .github/skills/",
+        "and for provider-agnostic coding agents, which load a different path",
+        len(agents_skills) == len(copilot),
+        f"{len(agents_skills)} under .agents/skills/ against {len(copilot)} under .github/skills/",
     )
     check(
         "the same seven skills, by name, in both",
-        {k.split("/")[2] for k in copilot} == {k.split("/")[2] for k in claude},
-        f"copilot={sorted(k.split('/')[2] for k in copilot)} claude={sorted(k.split('/')[2] for k in claude)}",
+        {k.split("/")[2] for k in copilot} == {k.split("/")[2] for k in agents_skills},
+        f"copilot={sorted(k.split('/')[2] for k in copilot)} agents={sorted(k.split('/')[2] for k in agents_skills)}",
     )
 
     # Installed for real, because a payload map is not a file on disk - the distinction `F39`
@@ -462,7 +462,7 @@ def test_every_agent_receives_the_skills(tmp: Path) -> None:
     repo = make_git_repo(tmp, "skills")
     result = install(repo)
     check("installer succeeds", result.returncode == 0, result.stderr[-200:])
-    on_disk = sorted(p.parent.name for p in (repo / ".claude" / "skills").glob("*/SKILL.md"))
+    on_disk = sorted(p.parent.name for p in (repo / ".agents" / "skills").glob("*/SKILL.md"))
     check(
         "and an adopter really has them where their agent looks",
         len(on_disk) == 7,
@@ -907,7 +907,7 @@ def test_an_agent_channel_can_be_declined_and_the_declining_is_never_silent(tmp:
     artefact an adopter most notices, so that file is asserted absent here specifically.
     """
     channels = {
-        "claude": (".claude/rules", ".claude/skills"),
+        "agents": (".agents/rules", ".agents/skills"),
         "copilot": (".github/instructions", ".github/skills", ".github/copilot-instructions.md"),
     }
     # Both baselines are DERIVED, and the first draft of this test got the arithmetic wrong by
@@ -930,7 +930,7 @@ def test_an_agent_channel_can_be_declined_and_the_declining_is_never_silent(tmp:
         str(per_channel),
     )
 
-    for chosen, other in (("claude", "copilot"), ("copilot", "claude")):
+    for chosen, other in (("agents", "copilot"), ("copilot", "agents")):
         repo = make_git_repo(tmp, f"agents-{chosen}")
         result = install(repo, "--agents", chosen, "--no-hooks")
         check(f"--agents {chosen}: installs", result.returncode == 0, result.stderr[-300:])
@@ -1005,7 +1005,7 @@ def test_an_agent_channel_can_be_declined_and_the_declining_is_never_silent(tmp:
         "agents" not in read_record(baseline),
     )
     explicit = make_git_repo(tmp, "agents-explicit-both")
-    install(explicit, "--agents", "claude,copilot", "--no-hooks")
+    install(explicit, "--agents", "agents,copilot", "--no-hooks")
     check(
         "naming every channel explicitly is the same as naming none",
         "agents" not in read_record(explicit),
@@ -1022,6 +1022,110 @@ def test_an_agent_channel_can_be_declined_and_the_declining_is_never_silent(tmp:
         "an empty channel list is refused",
         result.returncode == 2 and "at least one channel" in result.stderr,
         result.stderr[-300:],
+    )
+
+
+def test_act_118_migrates_legacy_claude_install_to_agents(tmp: Path) -> None:
+    """`ACT-118` / `DR-90`: migrating from `claude` (`.claude/`) to `agents` (`.agents/`)."""
+    repo = make_git_repo(tmp, "act-118-migrate")
+    first = install(repo, "--no-hooks")
+    check("initial install for legacy migration fixture succeeds", first.returncode == 0, first.stderr[-200:])
+
+    # Simulate pre-DR-90 files recorded in INSTALL.json plus adopter-owned `.claude/NOTES.md`.
+    legacy_rule = ".claude/rules/surfaceplate-01-authority.md"
+    legacy_skill = ".claude/skills/change/SKILL.md"
+    (repo / legacy_rule).parent.mkdir(parents=True, exist_ok=True)
+    (repo / legacy_rule).write_text("# legacy rule\n", encoding="utf-8")
+    (repo / legacy_skill).parent.mkdir(parents=True, exist_ok=True)
+    (repo / legacy_skill).write_text("# legacy skill\n", encoding="utf-8")
+    (repo / ".claude" / "NOTES.md").write_text("adopter notes\n", encoding="utf-8")
+    record = read_record(repo)
+    record["files"][legacy_rule] = "0" * 64
+    record["files"][legacy_skill] = "0" * 64
+    write_record(repo, record)
+
+    upgraded = install(repo, "--no-hooks")
+    check("upgrading a legacy claude install succeeds", upgraded.returncode == 0, upgraded.stderr[-200:])
+    check(
+        "upgrade removes Surfaceplate-owned .claude/ files",
+        not (repo / legacy_rule).exists() and not (repo / legacy_skill).exists(),
+    )
+    check(
+        "and prunes empty .claude/ subdirectories while keeping adopter-owned files",
+        not (repo / ".claude" / "rules").exists()
+        and not (repo / ".claude" / "skills").exists()
+        and (repo / ".claude" / "NOTES.md").is_file(),
+    )
+    rules = sorted((repo / ".agents" / "rules").glob("surfaceplate-*.md"))
+    skills = sorted((repo / ".agents" / "skills").glob("*/SKILL.md"))
+    check(
+        "upgrade installs always-on .agents/rules/ (no trigger: model_decision) and .agents/skills/",
+        len(rules) == 12
+        and len(skills) == 7
+        and all("trigger: model_decision" not in p.read_text(encoding="utf-8") for p in rules),
+        f"{len(rules)} rules, {len(skills)} skills",
+    )
+    agents_md = (repo / "AGENTS.md").read_text(encoding="utf-8")
+    check(
+        "AGENTS.md points to .agents/ paths and never .claude/",
+        ".agents/rules/surfaceplate-*.md" in agents_md
+        and ".agents/skills/*/SKILL.md" in agents_md
+        and ".claude/" not in agents_md,
+    )
+    check("default upgraded install passes conformance without SP006/SP007",
+          verify(repo).returncode == 0 and "SP006" not in verify(repo).stdout and "SP007" not in verify(repo).stdout)
+
+    refused = install(make_git_repo(tmp, "act-118-claude-flag"), "--agents", "claude", "--no-hooks")
+    check(
+        "--agents claude is refused with the DR-90 migration hint",
+        refused.returncode == 2
+        and "unknown agent channel" in refused.stderr
+        and "'agents'" in refused.stderr,
+        refused.stderr[-300:],
+    )
+
+    narrowed = make_git_repo(tmp, "act-118-narrowed")
+    check("narrowed --agents agents install succeeds", install(narrowed, "--agents", "agents", "--no-hooks").returncode == 0)
+    narrowed_out = verify(narrowed).stdout
+    check(
+        "narrowed --agents agents passes check and reports declined copilot channel",
+        "agent channels declined at install: copilot" in narrowed_out
+        and "SP006" not in narrowed_out
+        and "SP007" not in narrowed_out
+        and not (narrowed / ".github" / "copilot-instructions.md").exists(),
+        narrowed_out[-400:],
+    )
+    subprocess.run(["git", "-C", str(narrowed), "add", "-A"], check=True)
+    staged_ok = verify(narrowed, "--staged")
+    check(
+        "staged conformance passes on narrowed --agents agents install",
+        staged_ok.returncode == 0 and "SP040" not in staged_ok.stdout,
+        staged_ok.stdout[-400:],
+    )
+    agents_md = narrowed / "AGENTS.md"
+    agents_text = agents_md.read_text(encoding="utf-8")
+    agents_md.write_text(
+        agents_text.replace("## Surfaceplate", "## SurfaceplateX", 1),
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "-C", str(narrowed), "add", "AGENTS.md"], check=True)
+    staged_bad = verify(narrowed, "--staged")
+    check(
+        "staged conformance rejects altered AGENTS.md conformance block",
+        staged_bad.returncode == 1
+        and "SP040" in staged_bad.stdout
+        and "AGENTS.md" in staged_bad.stdout,
+        staged_bad.stdout[-400:],
+    )
+    check(
+        "re-running narrowed install restores AGENTS.md before uninstall",
+        install(narrowed, "--agents", "agents", "--no-hooks").returncode == 0,
+    )
+    code, lines = _installer.uninstall(narrowed)
+    check(
+        "uninstall removes .agents/ files and prunes empty .agents/ directory",
+        code == 0 and not (narrowed / ".agents").exists(),
+        "\n".join(lines),
     )
 
 
@@ -1776,6 +1880,7 @@ def main() -> int:
 
         print("\nan agent channel can be declined (DR-67, F122)")
         test_an_agent_channel_can_be_declined_and_the_declining_is_never_silent(tmp)
+        test_act_118_migrates_legacy_claude_install_to_agents(tmp)
 
         print("\na declared hook chain is verified by effect (DR-66)")
         test_a_declared_hook_chain_is_verified_by_effect(tmp)
@@ -2921,7 +3026,7 @@ def main() -> int:
         shutil.copytree(repo / ".standards", no_history / ".standards")
         shutil.copytree(repo / ".github", no_history / ".github")
         shutil.copytree(repo / ".githooks", no_history / ".githooks")
-        shutil.copytree(repo / ".claude", no_history / ".claude")
+        shutil.copytree(repo / ".agents", no_history / ".agents")
         shutil.copyfile(repo / "AGENTS.md", no_history / "AGENTS.md")
         (no_history / "governance").mkdir(parents=True)
         no_history_profile = no_history / "governance" / "application-profile.yaml"
@@ -3421,7 +3526,7 @@ def main() -> int:
         # CLAUDE.md at all for its entire development.
         emitted = make_git_repo(tmp, "emitters")
         install(emitted)
-        rules = sorted((emitted / ".claude" / "rules").glob("surfaceplate-*.md"))
+        rules = sorted((emitted / ".agents" / "rules").glob("surfaceplate-*.md"))
         copilot = sorted((emitted / ".github" / "instructions").glob("*.instructions.md"))
         # Derived from the authored source rather than restated as a literal. This read
         # `len(rules) == 6 and len(copilot) == 6` until `ACT-065` added a seventh document, and a
@@ -3432,7 +3537,7 @@ def main() -> int:
         # several emitters), and needs no edit when the set changes again.
         authored = sorted((PAYLOAD / "standard" / "topics").glob("*.md"))
         check(
-            "every authored instruction is emitted for Claude Code as well as Copilot",
+            "every authored instruction is emitted for .agents/ as well as Copilot",
             len(rules) == len(authored) and len(copilot) == len(authored),
             f"{len(authored)} authored, {len(rules)} rules, {len(copilot)} copilot files",
         )
@@ -3910,14 +4015,14 @@ def main() -> int:
         print("\nF151: declining an agent channel")
         channel = make_repo(tmp, "channel")
         install(channel)
-        before = len(list((channel / ".claude").rglob("*.md")))
-        (channel / ".claude" / "NOTES.md").write_text("mine\n", encoding="utf-8")
-        (channel / ".claude" / "skills" / "ours").mkdir(parents=True, exist_ok=True)
-        (channel / ".claude" / "skills" / "ours" / "SKILL.md").write_text("mine\n", encoding="utf-8")
+        before = len(list((channel / ".agents").rglob("*.md")))
+        (channel / ".agents" / "NOTES.md").write_text("mine\n", encoding="utf-8")
+        (channel / ".agents" / "skills" / "ours").mkdir(parents=True, exist_ok=True)
+        (channel / ".agents" / "skills" / "ours" / "SKILL.md").write_text("mine\n", encoding="utf-8")
         result = install(channel, "--agents", "copilot")
         check("declining a channel leaves the installer succeeding", result.returncode == 0,
               result.stdout[-300:] + result.stderr[-300:])
-        check("it removes that channel's files", before > 0 and not list((channel / ".claude").glob("rules/surfaceplate-*.md")))
+        check("it removes that channel's files", before > 0 and not list((channel / ".agents").glob("rules/surfaceplate-*.md")))
         check(
             "and says the CHANNEL went, not that the standard dropped them",
             "this agent channel is no longer installed here" in result.stdout
@@ -3926,14 +4031,14 @@ def main() -> int:
         )
         check(
             "no empty directory is left behind",
-            not [d for d in (channel / ".claude").rglob("*") if d.is_dir() and not any(d.iterdir())],
-            str([str(d) for d in (channel / ".claude").rglob("*") if d.is_dir() and not any(d.iterdir())]),
+            not [d for d in (channel / ".agents").rglob("*") if d.is_dir() and not any(d.iterdir())],
+            str([str(d) for d in (channel / ".agents").rglob("*") if d.is_dir() and not any(d.iterdir())]),
         )
         # BOTH DIRECTIONS: pruning that took the adopter's own content would be far worse than
         # the litter it removes.
         check("the adopter's own files survive the pruning",
-              (channel / ".claude" / "NOTES.md").is_file()
-              and (channel / ".claude" / "skills" / "ours" / "SKILL.md").is_file())
+              (channel / ".agents" / "NOTES.md").is_file()
+              and (channel / ".agents" / "skills" / "ours" / "SKILL.md").is_file())
 
         # `F157` / `DR-84`: SP038's three states. A claim it cannot check in CI would have failed
         # every claiming adopter's build 30 days after install, because SP038 is graceable.

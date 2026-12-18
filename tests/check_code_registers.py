@@ -68,7 +68,7 @@ LINK = re.compile(r"\[[^\]]*\]\(([^)\s#]+)(?:#[^)]*)?\)")
 # `F162`: this repository's own blob URLs, so an absolute link in README.md is still checked
 # for existence rather than waved through because it has a scheme.
 OWN_BLOB = re.compile(r"^https://github\.com/pipoventures/surfaceplate/blob/main/(.+)$")
-PATHISH = re.compile(r"`((?:\.standards|\.github|surfaceplate|org|audit|core|prompts|tests|scripts|docs)/[A-Za-z0-9_./*-]+)`")
+PATHISH = re.compile(r"`((?:\.standards|\.github|\.agents|surfaceplate|org|audit|core|prompts|tests|scripts|docs)/[A-Za-z0-9_./*-]+)`")
 # `F130`: a `name==version` pin, wherever it is written. Anchored on a digit so that a comparison
 # written in prose or code ("x == y") cannot be read as a pin.
 PINNED = re.compile(r"([A-Za-z][A-Za-z0-9_.-]*)==([0-9][A-Za-z0-9_.]*)")
@@ -76,7 +76,7 @@ PINNED = re.compile(r"([A-Za-z][A-Za-z0-9_.-]*)==([0-9][A-Za-z0-9_.]*)")
 # `payload_pointer_checks`. Only pointers that name an installed destination are resolved.
 PAYLOAD_POINTER = re.compile(
     r"`((?:\.standards/[A-Za-z0-9_./*-]+)"
-    r"|(?:\.claude/(?:rules|skills)/[A-Za-z0-9_./*-]+)"
+    r"|(?:\.agents/(?:rules|skills)/[A-Za-z0-9_./*-]+)"
     r"|(?:\.github/(?:instructions|skills)/[A-Za-z0-9_./*-]+)"
     r"|(?:[A-Za-z0-9_.*-]+\.instructions\.md))`"
 )
@@ -264,7 +264,7 @@ def front_door_checks(checker_text: str, write: bool) -> None:
                 continue
             check(f"{doc.name}: link `{target}` resolves in this repository", (doc.parent / target).exists())
         for path in sorted(set(PATHISH.findall(text))):
-            if path.startswith((".standards/", ".github/")):
+            if path.startswith((".standards/", ".github/", ".agents/")):
                 check(f"{doc.name}: `{path}` exists in an installed checkout", _resolves_installed(path, targets))
             else:
                 check(f"{doc.name}: `{path}` exists in this repository", (ROOT / path.replace("*", "")).exists() or (ROOT / path.split("*")[0]).exists())

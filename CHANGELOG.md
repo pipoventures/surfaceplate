@@ -3722,6 +3722,15 @@ skill's step 5 checks this section rather than writing it.
 
 ### Breaking for adopters
 
+- **Provider-agnostic `.agents/` channel replaces `claude`** (`DR-90`, `ACT-118`).
+  `rules.AGENT_CHANNELS` now defines `agents` (`.agents/rules/surfaceplate-*.md` and
+  `.agents/skills/*/SKILL.md`) and `copilot`. Rules under `.agents/rules/` are emitted always-on
+  without `trigger: model_decision`.
+  - **Upgrades:** running `surfaceplate install` upgrades existing installs to `.agents/` and
+    automatically removes Surfaceplate-owned `.claude/rules/` and `.claude/skills/` files (pruning
+    empty directories), while leaving adopter-owned files under `.claude/` and any `CLAUDE.md`
+    untouched.
+  - **`--agents claude` is refused** (exit 2) with a migration note pointing to `--agents agents`.
 - **A repeated YAML key now fails the check: `SP061`** (`DR-89`, `ACT-115`, closing `F179`). YAML
   forbids a mapping from naming the same key twice, but the parser this checker used accepted it and
   kept the **last** value without a word. The checker was therefore evaluating a document its author
@@ -3748,6 +3757,11 @@ skill's step 5 checks this section rather than writing it.
 
 ### Fixed
 
+- **`SP040` staged check respects narrowed `--agents` installs and verifies `AGENTS.md`** (`ACT-118`,
+  closing `F184`). Previously `check_staged_integrity` only inspected `.github/copilot-instructions.md`
+  in Git's index, which blocked commits via pre-commit hooks whenever `--agents agents` declined
+  the `copilot` channel. It now mirrors `check_conformance_block`, checking `AGENTS.md` always and
+  `.github/copilot-instructions.md` when `copilot` is installed.
 - **`adopt` reads the clock once per run** (closing `F183`). Previously `Flow` pinned
   `adoption_date` at start-up while `defaults`, `plan`, `sections`, and `validators` each called
   `date.today()` independently, so a run crossing midnight could write `adoption_date` on the new
