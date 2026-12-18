@@ -841,7 +841,7 @@ def check_profile_semantics(
     #
     # What it costs: a rationale reading only "TODO" now passes. That is DR-22's already-recorded
     # limitation - nothing checks that a rationale is a real one - and is not new here.
-    EXEMPT_FROM_PROFILE_SCAN = re.compile(r"^placeholder_scan_exemptions\[\d+\]\.rationale$")
+    EXEMPT_FROM_PROFILE_SCAN = rules.EXEMPT_FROM_PROFILE_SCAN
     placeholders: list[str] = []
 
     def walk(node: Any, path: str) -> None:

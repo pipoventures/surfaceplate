@@ -256,7 +256,7 @@ standard should prescribe them is a separate question and is not answered here.
 | F181 | `CHANGELOG.md` does not announce `SP061`, a blocking, never-graced check that fails an adopter with a repeated YAML key on upgrade, even inside the grace window (`DR-89`). It says nothing of the other two adopter-visible changes since `0.18.0` either (`ACT-113`'s `SP039` fix, `ACT-116`'s `adopt` refusal). Its `## Unreleased` section still holds `0.16.1`-era items above the `0.18.0` heading. The only safeguard is step 5 of the release skill, and it has already missed once, at `0.18.0` | medium | Closed — `ACT-117`, 2026-09-24: changelog reconciled, and entries now land with the change; see the body |
 | F180 | `adopt --edit`, `--repin` and `--answers` read with `safe_load` and then rewrite a whole profile, so a repeated key was resolved to its last value and the first dropped **silently**: an `--edit` of `owner` changed a repeated `display_name` and recorded only the `owner` change. Established by effect against this repository's own profile, with a negative control. The wizard-side twin of `F179`, left out of scope by `DR-89` and named there as untested | medium | Closed — `ACT-116`, 2026-09-24; see the body |
 | F179 | `governance/application-profile.yaml` declares `adoption.hook_chain` twice — `DR-66`'s (`ACT-064`) and `F177`'s (`ACT-113`) — and PyYAML keeps the last without warning, so every tool reads the stale `DR-66` rationale describing a local `core.hooksPath` this machine does not have. `SP038` is unaffected (both name the same gate); the record is not. Nothing rejects a duplicate key, in this profile or an adopter's | medium | Closed — `ACT-115` (`DR-89`), 2026-09-24: the profile corrected, and the checker now refuses a repeated key as `SP061`; see the body |
-| F178 | The adopt renderer has no code path for `placeholder_scan_exemptions`: `render_profile` never emits it, so a profile declaring the block re-renders without it and `_verify`'s round-trip guard refuses every `adopt --edit`, whichever field is touched. Established by effect against this repository's own profile (which declares the block), with a negative control. Distinct from `F176`/`ACT-113`, which fixed a different module — the checker's `SP039`, not the adopt wizard's renderer | high | **Open** — `ACT-114` |
+| F178 | The adopt renderer has no code path for `placeholder_scan_exemptions`: `render_profile` never emits it, so a profile declaring the block re-renders without it and `_verify`'s round-trip guard refuses every `adopt --edit`, whichever field is touched. Established by effect against this repository's own profile (which declares the block), with a negative control. Distinct from `F176`/`ACT-113`, which fixed a different module — the checker's `SP039`, not the adopt wizard's renderer | high | Closed — `ACT-114`, 2026-12-18; see the body |
 | F177 | This repository's own `local_hook` enforcement claim was false on the maintainer's machine: `core.hooksPath` is set at `--global` scope and **replaces** `.git/hooks`, so Git never looked at `.githooks/`, and the global shim's delegation target did not exist here — it exited 0 having run nothing, while `.githooks/pre-commit` sat present, executable and staged `100755`. Established by effect with a contrast control: the identical shim runs an adopting repository's whole gate chain. It is also why `F176` was found by an adopter and not here — `SP039` fires only from a local hook. | high | Closed — `ACT-113`, 2026-09-19, by the installer's `--chain` route and `adoption.hook_chain`; `SP038` now verifies the chain by effect. `H30` records the maintainer decision; see the body |
 | F176 | `check_prerequisites` honoured `placeholder_scan_exemptions`; its sibling `check_staged_prerequisites` — the function that raises `SP039` — never received them, from adjacent call sites. An adopter whose precondition artefact legitimately quotes a placeholder word could declare the exemption, see it **acknowledged as an advisory on every run**, and still be refused on the one path that blocks a commit. `plyego` could not commit any change under a gated path at all. | high | Closed — `ACT-113`, 2026-09-19; see the body |
 | F175 | `F6`'s body claimed an adopter *"cannot recompute the anchor from their own repository"*. They can — the manifest ships, and `sha256` of it equals the recorded `framework_digest` exactly. The false capability claim survived because the conclusion it supported was true | low | Closed — `ACT-112`, 2026-09-11; see the body |
@@ -1869,7 +1869,7 @@ rationale starts: The machine this repository is developed on keeps a personal p
 
 ## F178 — The adopt renderer has no code path for `placeholder_scan_exemptions`, so `--edit` refuses every write to a profile that declares it
 
-**Severity: high. Open.**
+**Severity: high. Closed — `ACT-114`, 2026-12-18.**
 
 `edit()` (`surfaceplate/adopt/wizard.py`) loads the profile, applies the one field being changed,
 re-renders the **whole** file through `render_profile` (`surfaceplate/adopt/render.py`), and calls
@@ -1929,6 +1929,20 @@ Recorded in plyego's `hand-edits.md` against surfaceplate `0.18.0` and not resol
 all (`placeholder_scan_exemptions[n]`, `adoption.deferrals[n]`). This finding is the round-trip
 refusal specifically — it blocks even a one-line edit to a field with nothing to do with the list.
 The other two may deserve findings of their own; registered as `ACT-114`.
+
+### Resolution
+
+Resolved in `ACT-114`: `render_profile` and `_render_gate` in `surfaceplate/adopt/render.py` now
+emit `placeholder_scan_exemptions`, `adopter_canon`, `adoption.currency_check`, baseline
+`implementation_reference`, and custom-gate `catalogue_id` when present (preserving exact entry
+order via PyYAML `_scalar`/`_block` and leaving profiles without those blocks byte-for-byte
+unchanged). `EXEMPT_FROM_PROFILE_SCAN` is shared in `surfaceplate/rules.py` so `wizard._verify` and
+`check_conformance.py` (`SP020`) apply the same narrow exemption for
+`placeholder_scan_exemptions[n].rationale`, and `wizard.edit` falls back to schema and placeholder
+verification when editing a leaf inside a hand-authored optional block. Verified in
+`tests/test_adopt.py` (`test_adopt_edit_round_trips_optional_blocks_and_exemptions`), including an
+edit against a copy of this repository's own `governance/application-profile.yaml`
+(`ADOPT_CONFORMANCE=PASS (351 checks)`).
 
 ## F177 — This repository's own `local_hook` enforcement claim is false on the maintainer's machine
 

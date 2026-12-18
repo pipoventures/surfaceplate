@@ -3757,6 +3757,12 @@ skill's step 5 checks this section rather than writing it.
 
 ### Fixed
 
+- **`adopt --edit` and `render_profile` round-trip `placeholder_scan_exemptions` and sibling optional schema blocks**
+  (`ACT-114`, closing `F178`). `render_profile` now emits `placeholder_scan_exemptions`,
+  `adopter_canon`, `adoption.currency_check`, baseline `implementation_reference`, and custom-gate
+  `catalogue_id` when present, keeping entry order intact. `wizard._verify` shares `SP020`'s narrow
+  exemption for `placeholder_scan_exemptions[n].rationale`, and `adopt --edit` can update leaves
+  inside hand-authored optional blocks directly.
 - **`SP040` staged check respects narrowed `--agents` installs and verifies `AGENTS.md`** (`ACT-118`,
   closing `F184`). Previously `check_staged_integrity` only inspected `.github/copilot-instructions.md`
   in Git's index, which blocked commits via pre-commit hooks whenever `--agents agents` declined
@@ -3770,8 +3776,3 @@ skill's step 5 checks this section rather than writing it.
 - **`SP039` honours a declared placeholder-scan exemption** (`ACT-113`, closing `F176`). The
   staged-snapshot check, which is the one that blocks a commit, never received the exemptions, so an
   adopter could declare one, see it acknowledged on every run, and still be refused.
-
-### Known issues
-
-- **`adopt --edit` refuses every write to a profile that declares `placeholder_scan_exemptions`**
-  (`F178`, open, `ACT-114`). Edit such a profile by hand until it is fixed.

@@ -3069,6 +3069,145 @@ def test_single_clock_read_across_midnight(tmp: Path) -> None:
     )
 
 
+def test_adopt_edit_round_trips_optional_blocks_and_exemptions(tmp: Path) -> None:
+    """`F178` / `ACT-114`. `render_profile` preserves `placeholder_scan_exemptions` and the sibling
+    optional schema blocks (`adopter_canon`, `adoption.currency_check`, baseline
+    `implementation_reference`, gate `catalogue_id`), and `adopt --edit` aligns `_verify`'s
+    placeholder exemption with `check_conformance.py` and edits leaves inside optional blocks
+    without hitting a provenance `KeyError`."""
+    repo = make_installed_repo(tmp, "act-114-optional-blocks")
+    seed_referenced_files(repo)
+    wizard.run(repo, ScriptedInterview(answers=dict(ESSENTIAL_ANSWERS)))
+    profile_path = repo / wizard.PROFILE_PATH
+
+    seeded = yaml.safe_load(profile_path.read_text(encoding="utf-8"))
+    seeded["adoption"]["currency_check"] = {
+        "enabled": False,
+        "rationale": "Air-gapped CI runner.",
+    }
+    seeded["baseline_controls"]["agent_work_packets"]["implementation_reference"] = "docs/packets/"
+    seeded["prerequisites"].append(
+        {
+            "id": "custom_gate",
+            "catalogue_id": "custom",
+            "status": "not_applicable",
+            "rationale": "Custom repository gate kept to test catalogue_id round-trip.",
+        }
+    )
+    seeded["adopter_canon"] = [
+        {"artefact": "docs/canon.md", "rationale": "Local engineering policy."},
+        {"artefact": "docs/sec.md", "rationale": "Security appendix."},
+    ]
+    seeded["placeholder_scan_exemptions"] = [
+        {"artefact": "docs/exempt.md", "rationale": "Documents the TBD and TODO scan rules."},
+        {"artefact": "docs/multiline.md", "rationale": "Line one.\nLine two."},
+    ]
+    profile_path.write_text(yaml.safe_dump(seeded, sort_keys=False), encoding="utf-8")
+
+    written = wizard.edit(repo, "owner", "Updated Owner", because="ACT-114 round-trip test")
+    after = yaml.safe_load(written.read_text(encoding="utf-8"))
+    check("edit succeeds and updates target field", after["owner"] == "Updated Owner", repr(after["owner"]))
+    check(
+        "placeholder_scan_exemptions round-trips in exact entry order",
+        after.get("placeholder_scan_exemptions") == seeded["placeholder_scan_exemptions"],
+        repr(after.get("placeholder_scan_exemptions")),
+    )
+    check(
+        "adopter_canon round-trips in exact entry order",
+        after.get("adopter_canon") == seeded["adopter_canon"],
+        repr(after.get("adopter_canon")),
+    )
+    check(
+        "adoption.currency_check round-trips intact",
+        after["adoption"].get("currency_check") == seeded["adoption"]["currency_check"],
+        repr(after["adoption"].get("currency_check")),
+    )
+    check(
+        "baseline_controls.agent_work_packets.implementation_reference round-trips intact",
+        after["baseline_controls"]["agent_work_packets"].get("implementation_reference") == "docs/packets/",
+        repr(after["baseline_controls"]["agent_work_packets"]),
+    )
+    check(
+        "gate catalogue_id round-trips intact",
+        after["prerequisites"][-1].get("catalogue_id") == "custom",
+        repr(after["prerequisites"][-1]),
+    )
+    check("edited profile passes schema validation", _schema_ok(repo, profile_path))
+
+    wizard.edit(
+        repo,
+        "placeholder_scan_exemptions[0].rationale",
+        "Still documents TBD tokens cleanly.",
+        because="clarify exemption rationale",
+    )
+    wizard.edit(
+        repo,
+        "adoption.currency_check.enabled",
+        "true",
+        because="CI now has egress",
+    )
+    leaf_edited = yaml.safe_load(profile_path.read_text(encoding="utf-8"))
+    check(
+        "editing placeholder_scan_exemptions[0].rationale succeeds without KeyError",
+        leaf_edited["placeholder_scan_exemptions"][0]["rationale"] == "Still documents TBD tokens cleanly.",
+        repr(leaf_edited["placeholder_scan_exemptions"]),
+    )
+    check(
+        "editing adoption.currency_check.enabled toggles boolean cleanly",
+        leaf_edited["adoption"]["currency_check"]["enabled"] is True,
+        repr(leaf_edited["adoption"]["currency_check"]),
+    )
+    check(
+        "other optional entries stay intact after leaf edits",
+        leaf_edited["placeholder_scan_exemptions"][1] == seeded["placeholder_scan_exemptions"][1]
+        and leaf_edited["adopter_canon"] == seeded["adopter_canon"],
+    )
+
+    try:
+        wizard.edit(repo, "adopter_canon[0].rationale", "TBD later", because="negative control")
+        neg_refused = False
+    except wizard.WriteRefused:
+        neg_refused = True
+    check("placeholder token outside exemption rationales is still refused", neg_refused)
+
+    empty_repo = make_installed_repo(tmp, "act-114-empty-lists")
+    seed_referenced_files(empty_repo)
+    wizard.run(empty_repo, ScriptedInterview(answers=dict(ESSENTIAL_ANSWERS)))
+    empty_path = empty_repo / wizard.PROFILE_PATH
+    empty_seeded = yaml.safe_load(empty_path.read_text(encoding="utf-8"))
+    empty_seeded["adopter_canon"] = []
+    empty_seeded["placeholder_scan_exemptions"] = []
+    empty_path.write_text(yaml.safe_dump(empty_seeded, sort_keys=False), encoding="utf-8")
+    wizard.edit(empty_repo, "owner", "Updated Owner", because="empty optional lists round-trip")
+    empty_after = yaml.safe_load(empty_path.read_text(encoding="utf-8"))
+    check(
+        "empty placeholder_scan_exemptions and adopter_canon lists are not dropped",
+        empty_after.get("adopter_canon") == [] and empty_after.get("placeholder_scan_exemptions") == [],
+        repr((empty_after.get("adopter_canon"), empty_after.get("placeholder_scan_exemptions"))),
+    )
+
+    self_copy = make_installed_repo(tmp, "act-114-self-profile")
+    self_before_text = (ROOT / "governance" / "application-profile.yaml").read_text(encoding="utf-8")
+    (self_copy / wizard.PROFILE_PATH).write_text(self_before_text, encoding="utf-8")
+    self_before = yaml.safe_load(self_before_text)
+    wizard.edit(
+        self_copy,
+        "adoption.framework_maintainer",
+        "Mario Pipo Sanchez",
+        because="verify ACT-114 against this repository's own profile",
+    )
+    self_after = yaml.safe_load((self_copy / wizard.PROFILE_PATH).read_text(encoding="utf-8"))
+    check(
+        "repository's own profile edits cleanly with placeholder_scan_exemptions preserved",
+        self_after["adoption"]["framework_maintainer"] == "Mario Pipo Sanchez"
+        and self_after.get("placeholder_scan_exemptions") == self_before.get("placeholder_scan_exemptions")
+        and [e["artefact"] for e in self_after.get("placeholder_scan_exemptions", [])]
+        == ["org/FINDINGS.md", "CHANGELOG.md"],
+        repr(self_after.get("placeholder_scan_exemptions")),
+    )
+    check("edited repository profile passes schema validation", _schema_ok(self_copy, self_copy / wizard.PROFILE_PATH))
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory() as tmp_str:
         tmp = Path(tmp_str)
@@ -3122,6 +3261,7 @@ def main() -> int:
         test_a_draft_with_stale_ids_is_not_resumed_into_a_crash(tmp)
         test_the_create_it_row_leads_to_a_scaffold_for_gates_and_controls(tmp)
         test_adopt_edit_rewrites_one_line_and_records_it(tmp)
+        test_adopt_edit_round_trips_optional_blocks_and_exemptions(tmp)
         test_a_full_run_choosing_every_create_it_row_passes_the_checker(tmp)
         test_the_above_floor_list_says_how_many_the_level_requires()
         test_the_run_opens_with_the_tool_and_the_install_named(tmp)

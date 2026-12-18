@@ -114,7 +114,10 @@ def _render_list_block(values: list[str], indent: int) -> str:
 
 
 def _render_gate(gate: dict) -> str:
-    lines = [f"  - id: {_scalar(gate['id'])}", f"    status: {_scalar(gate['status'])}"]
+    lines = [f"  - id: {_scalar(gate['id'])}"]
+    if "catalogue_id" in gate:
+        lines.append(f"    catalogue_id: {_scalar(gate['catalogue_id'])}")
+    lines.append(f"    status: {_scalar(gate['status'])}")
     if gate["status"] == "required":
         lines.append(f"    effective_from: {_scalar(gate['effective_from'])}")
         lines.append("    precondition:")
@@ -227,6 +230,18 @@ def _render_deferrals(deferrals: list[dict]) -> str:
     return "\n" + "\n".join(parts)
 
 
+def _render_artefact_rationale_list(entries: list[dict]) -> str:
+    if not entries:
+        return " []"
+    parts = []
+    for entry in entries:
+        parts.append(
+            f"  - artefact: {_scalar(entry['artefact'])}\n"
+            f"    rationale: {_block(entry['rationale'], 4)}"
+        )
+    return "\n" + "\n".join(parts)
+
+
 def render_profile(profile: dict, *, written_on: str = "") -> str:
     """The whole file, as text. See the module docstring for the correctness discipline this
     depends on `wizard.py` to enforce - this function only assembles what it is given.
@@ -253,6 +268,15 @@ def render_profile(profile: dict, *, written_on: str = "") -> str:
         f"\n  status_rationale: {_block(a['status_rationale'], 2)}" if a.get("status_rationale") else ""
     )
     independent_validator = _scalar(a.get("independent_validator"))
+    currency_check_block = ""
+    if isinstance(a.get("currency_check"), dict):
+        cc = a["currency_check"]
+        currency_check_block = (
+            "\n  # DR-72: explicit decision on the installed workflow's advisory PyPI currency check."
+            "\n  currency_check:"
+            f"\n    enabled: {str(bool(cc['enabled'])).lower()}"
+            f"\n    rationale: {_block(cc['rationale'], 4)}"
+        )
     # `F156` / `DR-83`: written only by a `--chain` install, so an unchained profile is unchanged
     # byte for byte. The rationale is prose and may span lines, so it takes the same literal block
     # scalar `DR-38` (3) settled on - a folded scalar would not round-trip, and `wizard._verify`
@@ -265,6 +289,33 @@ def render_profile(profile: dict, *, written_on: str = "") -> str:
             f"\n  hook_chain:"
             f"\n    delegates_to: {_scalar(a['hook_chain']['delegates_to'])}"
             f"\n    rationale: {_block(a['hook_chain']['rationale'], 4)}"
+        )
+    awp_ref = (
+        f"\n    implementation_reference: {_scalar(bc['agent_work_packets']['implementation_reference'])}"
+        if "implementation_reference" in bc["agent_work_packets"]
+        else ""
+    )
+    adr_ref = (
+        f"\n    implementation_reference: {_scalar(bc['actual_diff_review']['implementation_reference'])}"
+        if "implementation_reference" in bc["actual_diff_review"]
+        else ""
+    )
+    sh_ref = (
+        f"\n    implementation_reference: {_scalar(bc['secret_hygiene']['implementation_reference'])}"
+        if "implementation_reference" in bc["secret_hygiene"]
+        else ""
+    )
+    adopter_canon_block = ""
+    if "adopter_canon" in p:
+        adopter_canon_block = (
+            "\n# DR-71: governing artefacts that take precedence where they and this standard disagree.\n"
+            f"adopter_canon:{_render_artefact_rationale_list(p['adopter_canon'])}\n"
+        )
+    exemptions_block = ""
+    if "placeholder_scan_exemptions" in p:
+        exemptions_block = (
+            "\n# F16 / DR-22: artefacts exempt from the placeholder token scan only (reported as advisory).\n"
+            f"placeholder_scan_exemptions:{_render_artefact_rationale_list(p['placeholder_scan_exemptions'])}\n"
         )
     # `DR-50` (2): the two reliance answers, when the run recorded them.
     risk_block = ""
@@ -310,19 +361,19 @@ adoption:
   decision_record_id: {_scalar(a['decision_record_id'])}
   adoption_status: {_scalar(a['adoption_status'])}{status_rationale_line}
   independent_validator: {independent_validator}{not_checked if p['conformance_level'] == 'essential' else ''}
-  deferrals:{deferrals_text}{hook_chain_block}
+  deferrals:{deferrals_text}{currency_check_block}{hook_chain_block}
 
 # These three cannot be excluded, deferred, or omitted at any conformance level.
 baseline_controls:
   agent_work_packets:{_assurance_note('agent_work_packets')}
     decision: required
-    rationale: {_block(bc['agent_work_packets']['rationale'], 4)}
+    rationale: {_block(bc['agent_work_packets']['rationale'], 4)}{awp_ref}
   actual_diff_review:{_assurance_note('actual_diff_review')}
     decision: required
-    rationale: {_block(bc['actual_diff_review']['rationale'], 4)}
+    rationale: {_block(bc['actual_diff_review']['rationale'], 4)}{adr_ref}
   secret_hygiene:{_assurance_note('secret_hygiene')}
     decision: required
-    rationale: {_block(bc['secret_hygiene']['rationale'], 4)}
+    rationale: {_block(bc['secret_hygiene']['rationale'], 4)}{sh_ref}
     scanner:
       name: {_scalar(scanner['name'])}
       wired_in: {_flow_list(scanner['wired_in'])}
@@ -336,6 +387,6 @@ prerequisites:
 {gates_text}
 
 human_roles:{roles_text if p['human_roles'] else ' []'}{not_checked}
-release_route: {_block(p['release_route'], 0)}
+{adopter_canon_block}{exemptions_block}release_route: {_block(p['release_route'], 0)}
 exclusions:{exclusions_text}{not_checked}
 """
