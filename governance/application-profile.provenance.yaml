@@ -14,12 +14,12 @@
 fields:
   adoption.framework_version:
     origin: fact of record
-    detail: 're-pinned to the installed standard: 0.18.0 -> 0.18.0, 7b964d71310b… -> 410f3fe9d22e…, read from .standards/INSTALL.json'
-    typed_at: '2026-12-18T10:06:48+00:00'
+    detail: 're-pinned to the installed standard: 0.18.0 -> 0.19.0, 410f3fe9d22e… -> 987ef2ec9fe8…, read from .standards/INSTALL.json'
+    typed_at: '2026-12-18T10:22:58+00:00'
   adoption.framework_digest:
     origin: fact of record
-    detail: 're-pinned to the installed standard: 0.18.0 -> 0.18.0, 7b964d71310b… -> 410f3fe9d22e…, read from .standards/INSTALL.json'
-    typed_at: '2026-12-18T10:06:48+00:00'
+    detail: 're-pinned to the installed standard: 0.18.0 -> 0.19.0, 410f3fe9d22e… -> 987ef2ec9fe8…, read from .standards/INSTALL.json'
+    typed_at: '2026-12-18T10:22:58+00:00'
 edits:
 - path: adoption.framework_version
   at: '2026-09-09T22:18:35+01:00'
@@ -135,3 +135,9 @@ edits:
 - path: adoption.framework_digest
   at: '2026-12-18T10:06:48+00:00'
   reason: 're-pinned to the installed standard: 0.18.0 -> 0.18.0, 7b964d71310b… -> 410f3fe9d22e…, read from .standards/INSTALL.json'
+- path: adoption.framework_version
+  at: '2026-12-18T10:22:58+00:00'
+  reason: 're-pinned to the installed standard: 0.18.0 -> 0.19.0, 410f3fe9d22e… -> 987ef2ec9fe8…, read from .standards/INSTALL.json'
+- path: adoption.framework_digest
+  at: '2026-12-18T10:22:58+00:00'
+  reason: 're-pinned to the installed standard: 0.18.0 -> 0.19.0, 410f3fe9d22e… -> 987ef2ec9fe8…, read from .standards/INSTALL.json'

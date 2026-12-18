@@ -286,7 +286,7 @@ Namespace and versioning decisions, and how to reverse them: [`NAMESPACE.md`](ht
 
 ## Status and limitations
 
-- **Version 0.18.0.** See [`CHANGELOG.md`](https://github.com/pipoventures/surfaceplate/blob/main/CHANGELOG.md). The 0.6.0 pre-audit defects are
+- **Version 0.19.0.** See [`CHANGELOG.md`](https://github.com/pipoventures/surfaceplate/blob/main/CHANGELOG.md). The 0.6.0 pre-audit defects are
   remediated — [`audit/PRE_AUDIT_FINDINGS_0.6.0.md`](https://github.com/pipoventures/surfaceplate/blob/main/audit/PRE_AUDIT_FINDINGS_0.6.0.md).
 - **One adopting repository, and it is the owner's own.** Plutos, a private repository of the same
   maintainer, adopted on 2 September 2026 through `surfaceplate adopt` and was upgraded to the
