@@ -2928,6 +2928,147 @@ def test_every_picked_field_says_what_kind_of_value_it_takes(tmp: Path) -> None:
           str([wizard._what_kind_of_value(f) for f in steps[:1]]))
 
 
+def test_single_clock_read_across_midnight(tmp: Path) -> None:
+    """`F183`. A run that begins before midnight and finishes after it used to split across two
+    calendar days: `Flow` pinned `adoption_date`, while `defaults`, `sections`, `plan` and
+    `validators` each called `date.today()` independently, producing `review_by` 179 days after
+    `adoption_date` instead of 180. Pinning `today=yesterday` guarantees the run's clock differs
+    from the live clock throughout without monkey-patching."""
+    from surfaceplate.adopt import defaults, discover
+    from surfaceplate.adopt import flow as _flow
+
+    repo = make_installed_repo(tmp, "f183-midnight")
+    seed_referenced_files(repo)
+    record = wizard._read_install_record(repo)
+    pinned = _dt.date.today() - _dt.timedelta(days=1)
+    expected_review = (pinned + _dt.timedelta(days=180)).isoformat()
+
+    flow = _flow.Flow(
+        repo,
+        record,
+        verify=lambda profile, rendered: wizard._verify(profile, rendered, repo),
+        today=pinned,
+    )
+    check("Flow pins today to the single clock read", flow.today == pinned, repr(flow.today))
+    check(
+        "Flow.adoption_date matches the pinned day",
+        flow.adoption_date == pinned.isoformat(),
+        flow.adoption_date,
+    )
+    check(
+        "Flow.adoption_moment stays on the pinned day",
+        flow.adoption_moment.startswith(pinned.isoformat() + "T"),
+        flow.adoption_moment,
+    )
+
+    flow.answer_decisions(
+        {
+            "identity.application_id": "f183-midnight",
+            "identity.owner": "Finance Platform team",
+            "stack.language": "Python 3.12",
+            "stack.builds_user_interface": "no",
+            "risk.relied_on_outside_team": "no",
+            "risk.material_quantitative_output": "no",
+            "risk.data_classification": "internal",
+            "wrap.release_route": "Merges to main require review; deploys are manual.",
+            "risk.risk_profile": "Internal utility; no external users.",
+            "controls.scanner.wired_in": "workflows/secret-scan.yml",
+            "controls.dependency_lock.implementation_reference": "requirements.txt",
+        }
+    )
+    flow.answer_level({"conformance_level": "essential"})
+
+    check(
+        "propose_adoption derives review_by from the run's pinned day",
+        flow.proposals["adoption.review_by"].value == expected_review,
+        repr(flow.proposals["adoption.review_by"].value),
+    )
+    gates_fields = {f.id: f for f in flow.gates_plan().fields}
+    check(
+        "gates_plan defaults effective_from to the run's pinned day",
+        gates_fields["work_registration.effective_from"].default == pinned.isoformat(),
+        repr(gates_fields["work_registration.effective_from"].default),
+    )
+    adoption_fields = {
+        f.id: f
+        for f in plan.section_plan("adoption", repo=repo, state=flow.state, found=flow.found, today=pinned).fields
+    }
+    check(
+        "adoption_plan defaults review_by to 180 days from the pinned day",
+        adoption_fields["review_by"].default == expected_review,
+        repr(adoption_fields["review_by"].default),
+    )
+
+    flow.answer_gates(
+        {
+            "work_registration.artefact": "docs/DEVELOPMENT_REGISTER.md",
+            "work_registration.paths": "src/**",
+            "work_registration.effective_from": pinned.isoformat(),
+        }
+    )
+    flow.answer_remainder(
+        {
+            "controls.above_floor": [],
+            "adoption.decision_record_id": "DR-FIN-001",
+        }
+    )
+
+    assembled = flow.assemble()
+    check(
+        "assemble() writes adoption_date from the pinned day, not the live clock",
+        assembled["adoption"]["adoption_date"] == pinned.isoformat(),
+        repr(assembled["adoption"]["adoption_date"]),
+    )
+    check(
+        "assemble() keeps review_by exactly 180 days after adoption_date",
+        assembled["adoption"]["review_by"] == expected_review,
+        repr(assembled["adoption"]["review_by"]),
+    )
+
+    review = flow.review()
+    check("review() passes verification for the pinned-day profile", review.error == "", review.error)
+    parsed_review = yaml.safe_load(review.rendered)
+    check(
+        "review() renders the pinned adoption_date in both header and YAML body",
+        f"on {pinned.isoformat()}." in review.rendered
+        and (parsed_review.get("adoption") or {}).get("adoption_date") == pinned.isoformat(),
+        review.rendered[:300],
+    )
+
+    flow.state["adoption"]["review_by"] = pinned.isoformat()
+    check(
+        "validators judge review_by against Flow.today (pinned day is not overdue)",
+        flow._first_problem() is None,
+        repr(flow._first_problem()),
+    )
+    flow.state["gates"]["work_registration.effective_from"] = (pinned + _dt.timedelta(days=1)).isoformat()
+    problem = flow._first_problem()
+    check(
+        "validators judge effective_from against Flow.today (live today is future relative to pinned)",
+        problem is not None and problem[0] == "gates.work_registration.effective_from",
+        repr(problem),
+    )
+
+    found = discover.scan(repo)
+    moment_proposals = defaults.propose_after_level(
+        {
+            "mode": {"mode": "simple"},
+            "identity": {"owner": "Finance Platform team"},
+            "stack": {"builds_user_interface": False},
+            "risk": {"data_classification": "internal"},
+            "level": {"conformance_level": "essential"},
+        },
+        found=found,
+        adoption_moment="2026-12-17T23:59:59+00:00",
+    )
+    moment_review = next(p for p in moment_proposals if p.field == "adoption.review_by")
+    check(
+        "propose_after_level derives review_by from adoption_moment when adoption_date is omitted",
+        moment_review.value == "2027-06-15",
+        repr(moment_review.value),
+    )
+
+
 def main() -> int:
     with tempfile.TemporaryDirectory() as tmp_str:
         tmp = Path(tmp_str)
@@ -3020,6 +3161,9 @@ def main() -> int:
 
         print("\nF150: the answers record says what each field wants")
         test_every_picked_field_says_what_kind_of_value_it_takes(tmp)
+
+        print("\nF183: a single clock read per adopt run")
+        test_single_clock_read_across_midnight(tmp)
 
         print("\nDR-48: one set of rules for the wizard and the checker")
         test_validators_refuse_what_the_checker_rejects(tmp)

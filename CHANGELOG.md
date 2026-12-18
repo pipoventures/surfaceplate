@@ -3748,6 +3748,11 @@ skill's step 5 checks this section rather than writing it.
 
 ### Fixed
 
+- **`adopt` reads the clock once per run** (closing `F183`). Previously `Flow` pinned
+  `adoption_date` at start-up while `defaults`, `plan`, `sections`, and `validators` each called
+  `date.today()` independently, so a run crossing midnight could write `adoption_date` on the new
+  day and `review_by` 179 days later instead of 180. `Flow` now threads a single `today` date
+  through proposals, defaults, field validation, and profile assembly.
 - **`SP039` honours a declared placeholder-scan exemption** (`ACT-113`, closing `F176`). The
   staged-snapshot check, which is the one that blocks a commit, never received the exemptions, so an
   adopter could declare one, see it acknowledged on every run, and still be refused.

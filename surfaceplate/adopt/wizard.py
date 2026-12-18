@@ -532,7 +532,7 @@ def _walk_strings(node: object, path: str = "") -> list[tuple[str, str]]:
     return out
 
 
-def assemble(state: dict, record: dict) -> dict:
+def assemble(state: dict, record: dict, *, adoption_date: str | None = None) -> dict:
     """The profile a set of answers produces. Pure, and shared by the preview and the real write so
     the thing reviewed on screen is assembled by the same code as the thing written to disk."""
     return sections.build_profile(
@@ -542,6 +542,7 @@ def assemble(state: dict, record: dict) -> dict:
         # `F157`: the install record's own account of what it did with the hook. One source, read
         # where the other two framework facts are read, so the preview and the write cannot differ.
         hooks=str(record.get("hooks") or ""),
+        adoption_date=adoption_date,
     )
 
 
@@ -1151,6 +1152,7 @@ def propose(repo: Path, *, level: str | None = None, builds_ui: bool | None = No
             preview_state, framework_version=record.get("standard_version", ""),
             framework_digest=record.get("framework_digest", ""),
             hooks=str(record.get("hooks") or ""),  # `F157`
+            adoption_date=flow.adoption_date,
         )
         profile["prerequisites"] = [g for g in profile["prerequisites"] if g["id"] not in undecided]
         rendered = render.render_profile(profile, written_on=flow.adoption_date)

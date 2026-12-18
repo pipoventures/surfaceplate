@@ -248,12 +248,22 @@ def propose_gates(
     return out
 
 
-def propose_adoption(*, owner: str, data_classification: str) -> list[Proposal]:
+def propose_adoption(
+    *, owner: str, data_classification: str, adoption_date: str | _dt.date | None = None
+) -> list[Proposal]:
     """Only what can be derived from a fact or an answer already given."""
+    if isinstance(adoption_date, _dt.datetime):
+        base = adoption_date.date()
+    elif isinstance(adoption_date, _dt.date):
+        base = adoption_date
+    elif isinstance(adoption_date, str) and adoption_date.strip():
+        base = _dt.date.fromisoformat(adoption_date.strip()[:10])
+    else:
+        base = _dt.date.today()
     return [
         Proposal(
             "adoption.review_by",
-            (_dt.date.today() + _dt.timedelta(days=180)).isoformat(),
+            (base + _dt.timedelta(days=180)).isoformat(),
             provenance.COMPUTED,
             "180 days from today, the interval this framework suggests",
         ),
@@ -283,7 +293,11 @@ def propose_wrap() -> list[Proposal]:
 
 
 def propose_after_level(
-    state: dict, *, found: discover.Discovered, adoption_moment: str
+    state: dict,
+    *,
+    found: discover.Discovered,
+    adoption_moment: str,
+    adoption_date: str | _dt.date | None = None,
 ) -> list[Proposal]:
     """Everything proposable once the level is known."""
     level = state["level"]["conformance_level"]
@@ -291,11 +305,16 @@ def propose_after_level(
     mode = state["mode"]["mode"]
     owner = str(state["identity"].get("owner") or "")
     classification = str(state["risk"].get("data_classification") or "")
+    if adoption_date is None and adoption_moment:
+        try:
+            adoption_date = _dt.date.fromisoformat(adoption_moment[:10])
+        except ValueError:
+            adoption_date = None
     return [
         *propose_controls(level=level, mode=mode, found=found),
         *propose_gates(
             level=level, builds_ui=builds_ui, mode=mode, found=found, adoption_moment=adoption_moment
         ),
-        *propose_adoption(owner=owner, data_classification=classification),
+        *propose_adoption(owner=owner, data_classification=classification, adoption_date=adoption_date),
         *propose_wrap(),
     ]

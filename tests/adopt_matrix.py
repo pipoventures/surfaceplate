@@ -43,8 +43,10 @@ STATUS_PATTERNS = ("all-required", "all-deferred", "all-not_applicable", "cycled
 ARTEFACT_CLASSES = ("found", "seed", "typed")
 ROUTES = ("interactive", "propose-replay", "propose-no-level", "propose-ui-refused", "resume", "edit", "cancel", "refusal", "screens")
 
-# Read once, so a run that crosses midnight is reported as such rather than failing SP033 in one
-# case and not the next.
+# Fixture-build anchor only: `build_shape` commits fixture files with `TODAY - 1d` and
+# `effective-from-before-history` dates its gate at `TODAY - 3d`, which stays strictly earlier than
+# the fixture commit even if the suite crosses midnight. Per-case runs read the clock fresh so
+# crossing midnight mid-suite never fails `adoption_date`, `review_by` or `SP033` (`F183`).
 TODAY = _dt.date.today()
 INSTANT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}")
 
@@ -381,6 +383,7 @@ class Script:
     proposals: dict = field(default_factory=dict)
     typed_artefact: str = ""
     expect_problems: bool = False  # the run must report a seed it could not create
+    today: _dt.date = field(default_factory=_dt.date.today)
 
     def sentinel(self, case_id: str, name: str) -> str:
         token = f"S-{case_id}-{name}"
@@ -400,6 +403,8 @@ def compose(case: Case, repo: Path) -> Script:
     s.mode = "advanced" if case.variant == "advanced" else "simple"
     s.typed_artefact = LATE_ARTEFACT if case.variant == "effective-from-before-history" else _typed_artefact(case.shape)
     flow = _flow.Flow(repo, {"standard_version": "0", "framework_digest": "0"}, state={"mode": {"mode": s.mode}})
+    day = flow.today
+    s.today = day
     typed_prose = case.artefact_class == "typed"
     a = s.answers
 
@@ -492,7 +497,7 @@ def compose(case: Case, repo: Path) -> Script:
             _compose_required_gate(case, s, flow, spec, gate_answers)
         elif status == "deferred":
             a[f"{prefix}.owner"] = s.sentinel(case.id, f"{spec.id}-owner")
-            revisit = (TODAY - _dt.timedelta(days=1)) if case.variant == "revisit-by-past" else (TODAY + _dt.timedelta(days=30))
+            revisit = (day - _dt.timedelta(days=1)) if case.variant == "revisit-by-past" else (day + _dt.timedelta(days=30))
             a[f"{prefix}.revisit_by"] = revisit.isoformat()
             _compose_rationale(case, s, spec, typed_prose)
         else:
@@ -558,11 +563,11 @@ def compose(case: Case, repo: Path) -> Script:
     s.expect["baseline_controls.secret_hygiene.scanner.name"] = (discover.DEFAULT_SCANNER, provenance.EXAMPLE)
     if "baseline_controls.secret_hygiene.scanner.wired_in[0]" not in s.expect:
         s.expect["baseline_controls.secret_hygiene.scanner.wired_in[0]"] = (flow.proposals["controls.scanner.wired_in"].value, provenance.DISCOVERED)
-    s.expect["adoption.review_by"] = ((TODAY + _dt.timedelta(days=180)).isoformat(), provenance.COMPUTED)
+    s.expect["adoption.review_by"] = ((day + _dt.timedelta(days=180)).isoformat(), provenance.COMPUTED)
     s.expect["adoption.framework_maintainer"] = (a["identity.owner"], provenance.COMPUTED)
     s.expect["adoption.adoption_status"] = ("in_progress", provenance.COMPUTED)
     s.expect["adoption.independent_validator"] = (None, provenance.COMPUTED)
-    s.expect["adoption.adoption_date"] = (TODAY.isoformat(), provenance.FACT)
+    s.expect["adoption.adoption_date"] = (day.isoformat(), provenance.FACT)
     s.expect["human_roles"] = ([], provenance.COMPUTED)
     if "adoption.decision_record_id" not in s.expect:
         if detect.detect_decisions_folder(repo) is None:
@@ -625,7 +630,7 @@ def _compose_required_gate(case: Case, s: Script, flow: _flow.Flow, spec: plan.G
         s.answers[f"{prefix}.effective_from"] = (TODAY - _dt.timedelta(days=3)).isoformat()
         s.expect[f"gate:{spec.id}.effective_from"] = (s.answers[f"{prefix}.effective_from"], provenance.TYPED)
     if case.variant == "effective-from-future":
-        s.answers[f"{prefix}.effective_from"] = (TODAY + _dt.timedelta(days=1)).isoformat()
+        s.answers[f"{prefix}.effective_from"] = (s.today + _dt.timedelta(days=2)).isoformat()
     s.expect[f"gate:{spec.id}.precondition.artefacts[0]"] = (value, origin)
     paths_proposal = flow.proposals.get(f"{prefix}.paths")
     if cls == "typed" or paths_proposal is None or case.variant == "effective-from-before-history":
@@ -778,7 +783,11 @@ def judge_written(o: Outcome, s: Script, repo: Path, written, *, commit: bool = 
     o.check("the sidecar uses only the six origins", kinds <= set(provenance.KINDS), str(kinds - set(provenance.KINDS)))
     o.origins = {k: sum(1 for e in fields.values() if e.get("origin") == k) for k in sorted(kinds)}
     # Per-field expectations.
+    after_day = _dt.date.today()
     expect = resolve_gate_paths(profile, s.expect)
+    if after_day != s.today and (profile.get("adoption") or {}).get("adoption_date") == after_day.isoformat():
+        expect["adoption.adoption_date"] = (after_day.isoformat(), provenance.FACT)
+        expect["adoption.review_by"] = ((after_day + _dt.timedelta(days=180)).isoformat(), provenance.COMPUTED)
     for path, (value, origin) in sorted(expect.items()):
         if path.startswith("gate:"):
             o.check(f"{path}: the gate is declared", False, "the profile declares no such gate")
@@ -852,7 +861,7 @@ def judge_written(o: Outcome, s: Script, repo: Path, written, *, commit: bool = 
         o.check("the run reported no scaffold problems", not problems, str(problems))
     if commit:
         commit_all(repo, "adopted")
-        report = check_conformance.evaluate(repo, TODAY, False, False)
+        report = check_conformance.evaluate(repo, _dt.date.today(), False, False)
         o.verdict = report.verdict
         o.codes = tuple(sorted({f.code for f in report.findings}))
         if o.case.expect_codes:
@@ -873,6 +882,23 @@ def schema_ok(repo: Path, profile: dict) -> bool:
 
 def normalised(text: str) -> str:
     return INSTANT.sub("INSTANT", text)
+
+
+def _normalise_twin(ref_text: str, other_text: str) -> tuple[str, str]:
+    """Compare two twin profile dumps, tolerating a single midnight rollover between the runs."""
+    ref_doc = yaml.safe_load(ref_text) or {}
+    other_doc = yaml.safe_load(other_text) or {}
+    ref_raw = (ref_doc.get("adoption") or {}).get("adoption_date")
+    other_raw = (other_doc.get("adoption") or {}).get("adoption_date")
+    if ref_raw and other_raw:
+        ref_day = _dt.date.fromisoformat(str(ref_raw))
+        other_day = _dt.date.fromisoformat(str(other_raw))
+        if other_day == ref_day + _dt.timedelta(days=1):
+            other_text = other_text.replace(other_day.isoformat(), ref_day.isoformat()).replace(
+                (other_day + _dt.timedelta(days=180)).isoformat(),
+                (ref_day + _dt.timedelta(days=180)).isoformat(),
+            )
+    return normalised(ref_text), normalised(other_text)
 
 
 def profile_text(repo: Path) -> str:
@@ -973,8 +999,9 @@ def _run_case(case: Case, o: Outcome, built: dict[str, Path], work: Path) -> Non
         twin = twin_of(built[case.shape], work, case, "scripted")
         s2 = compose(case, twin)
         run_interactive(Outcome(case=case), s2, twin)
-        o.check("the screens write the profile the scripted run writes", normalised(profile_text(repo)) == normalised(profile_text(twin)),
-                "\n".join(l for l in normalised(profile_text(repo)).splitlines() if l not in normalised(profile_text(twin)).splitlines())[:400])
+        actual_norm, twin_norm = _normalise_twin(profile_text(repo), profile_text(twin))
+        o.check("the screens write the profile the scripted run writes", actual_norm == twin_norm,
+                "\n".join(l for l in actual_norm.splitlines() if l not in twin_norm.splitlines())[:400])
         o.check("and the same origins", sidecar_origins(repo) == sidecar_origins(twin))
     else:
         raise ValueError(case.route)
@@ -991,9 +1018,10 @@ def _run_advanced(o: Outcome, s: Script, repo: Path) -> None:
         # `F112`: a scaffolded gate binds from the instant of its creation, and the two flows run
         # seconds apart, so the instants are normalised before the profiles are compared - as every
         # other route equality in this suite does.
-        flows[mode] = normalised(yaml.safe_dump(flow.assemble(), sort_keys=True))
-    o.check("advanced and simple registers assemble the same profile", flows["simple"] == flows["advanced"],
-            "\n".join(l for l in flows["simple"].splitlines() if l not in flows["advanced"].splitlines())[:300])
+        flows[mode] = yaml.safe_dump(flow.assemble(), sort_keys=True)
+    simple_norm, adv_norm = _normalise_twin(flows["simple"], flows["advanced"])
+    o.check("advanced and simple registers assemble the same profile", simple_norm == adv_norm,
+            "\n".join(l for l in simple_norm.splitlines() if l not in adv_norm.splitlines())[:300])
     o.note = "flow-level, nothing written"
 
 
@@ -1047,9 +1075,10 @@ def _run_propose_replay(case: Case, o: Outcome, repo: Path, built: dict, work: P
                 s2.answers[f"gates.{gate}.status"] = status
         s2.bulk = False
     run_interactive(Outcome(case=case), s2, twin)
+    replay_norm, twin_norm = _normalise_twin(profile_text(repo), profile_text(twin))
     o.check("replay writes the profile the interactive run writes from the same answers",
-            normalised(profile_text(repo)) == normalised(profile_text(twin)),
-            "\n".join(l for l in normalised(profile_text(repo)).splitlines() if l not in normalised(profile_text(twin)).splitlines())[:400])
+            replay_norm == twin_norm,
+            "\n".join(l for l in replay_norm.splitlines() if l not in twin_norm.splitlines())[:400])
     o.check("and records the same origins", sidecar_origins(repo) == sidecar_origins(twin),
             str([p for p, k in sidecar_origins(repo).items() if sidecar_origins(twin).get(p) != k][:5]))
 
@@ -1139,8 +1168,9 @@ def _run_resume(case: Case, o: Outcome, repo: Path, built: dict, work: Path) -> 
     twin = twin_of(built[case.shape], work, case, "uninterrupted")
     s2 = compose(case, twin)
     run_interactive(Outcome(case=case), s2, twin)
-    o.check("the resumed run writes the profile the uninterrupted run writes", normalised(profile_text(repo)) == normalised(profile_text(twin)),
-            "\n".join(l for l in normalised(profile_text(repo)).splitlines() if l not in normalised(profile_text(twin)).splitlines())[:400])
+    resumed_norm, twin_norm = _normalise_twin(profile_text(repo), profile_text(twin))
+    o.check("the resumed run writes the profile the uninterrupted run writes", resumed_norm == twin_norm,
+            "\n".join(l for l in resumed_norm.splitlines() if l not in twin_norm.splitlines())[:400])
 
 
 def stage_of(key: str) -> str:
@@ -1165,7 +1195,7 @@ def _run_edit(case: Case, o: Outcome, repo: Path) -> None:
 
     def passes(label: str) -> None:
         commit_all(repo, label)
-        report = check_conformance.evaluate(repo, TODAY, False, False)
+        report = check_conformance.evaluate(repo, _dt.date.today(), False, False)
         o.check(f"after {label} the checker still passes", report.verdict == "PASS" and not report.findings, f"{report.verdict} {[f.code for f in report.findings]}")
 
     wizard.edit(repo, "owner", "Edited Owner", because="a string edit")
