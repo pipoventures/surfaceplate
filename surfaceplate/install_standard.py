@@ -10,9 +10,10 @@ Design rules, in priority order:
    instructions between markers; it never rewrites the surrounding content. It creates
    the application profile only if one does not already exist, and never overwrites it.
 2. **Additive layering, per agent.** The standard owns ``.github/instructions/*.instructions.md``
-   and ``.github/skills/`` for Copilot, and ``.claude/rules/`` and ``.claude/skills/`` for
-   Claude Code. Each is read *in addition to* the repository's own instructions —
-   ``.github/copilot-instructions.md`` and ``CLAUDE.md`` stay the adopter's, untouched.
+   and ``.github/skills/`` for Copilot, and ``.agents/rules/`` and ``.agents/skills/`` for
+   provider-agnostic coding agents. Each is read *in addition to* the repository's own
+   instructions — ``.github/copilot-instructions.md`` and ``CLAUDE.md`` stay the adopter's,
+   untouched.
 3. **Idempotent.** Running it twice changes nothing the second time.
 4. **Honest about upgrades.** Files that the previous version installed and this version
    no longer ships are removed, so a stale control cannot linger.
@@ -110,7 +111,7 @@ def split_front_matter(text: str) -> tuple[dict[str, str], str]:
 # DR-69 (ACT-068). A topic document may carry a normative part (context and reasoning, for
 # the human reading the canonical copy) and an imperative part (the directives an agent needs
 # every turn), in one file, marked by this heading. Only the imperative part reaches
-# `.claude/rules/` and `.github/instructions/` - the destinations an agent loads every turn -
+# `.agents/rules/` and `.github/instructions/` - the destinations an agent loads every turn -
 # which is the other direction F29 can fail in: shipping a whole reasoning-rich document into a
 # file loaded every turn is the same waste in a new shape.
 IMPERATIVE_MARKER = re.compile(r"^## For agents\b", re.MULTILINE)
@@ -232,13 +233,13 @@ def build_payload(source: Path, agents: tuple[str, ...] | None = None) -> dict[s
         payload[f".github/instructions/{name}.instructions.md"] = (
             f"---\napplyTo: {scope}\ndescription: {description}\n---\n{imperative}"
         )
-        # Claude Code: .claude/rules/*.md, scoped with `paths`. Additive by design - it cannot
-        # collide with an adopter's own CLAUDE.md the way writing that file would, and rules
-        # without a `paths` value load at launch with the same priority as .claude/CLAUDE.md.
+        # Provider-agnostic agents (`DR-90`): .agents/rules/*.md, scoped with `paths` when narrower
+        # than `**`, always-on without `trigger: model_decision`. Additive by design - it cannot
+        # collide with an adopter's own AGENTS.md or CLAUDE.md.
         paths_block = (
             "" if scope.strip('"\' ') == "**" else f"paths:\n  - {scope}\n"
         )
-        payload[f".claude/rules/surfaceplate-{name}.md"] = (
+        payload[f".agents/rules/surfaceplate-{name}.md"] = (
             f"---\n{paths_block}description: {description}\n---\n{imperative}"
         )
 
@@ -256,7 +257,7 @@ def build_payload(source: Path, agents: tuple[str, ...] | None = None) -> dict[s
     for skill in sorted((source / "standard" / ".github" / "skills").iterdir()):
         if skill.is_dir() and (skill / "SKILL.md").is_file():
             payload[f".github/skills/{skill.name}/SKILL.md"] = skill / "SKILL.md"
-            payload[f".claude/skills/{skill.name}/SKILL.md"] = skill / "SKILL.md"
+            payload[f".agents/skills/{skill.name}/SKILL.md"] = skill / "SKILL.md"
 
     payload[WORKFLOW_TARGET] = source / "standard" / ".github" / "workflows" / "standards-conformance.yml"
 
@@ -842,7 +843,7 @@ def install(
     # WHICH of the two reasons applies, because they are different facts (`F151`).
     #
     # `(no longer part of the standard)` was printed for both, and for a declined channel it is
-    # simply untrue: `.claude/rules/surfaceplate-01-authority.md` is still very much part of the
+    # simply untrue: `.agents/rules/surfaceplate-01-authority.md` is still very much part of the
     # standard, and an adopter who reads that line and later wonders where Topic 1 went has been
     # told the wrong thing about their own repository.
     declined_prefixes = tuple(
@@ -864,7 +865,7 @@ def install(
             if not dry_run:
                 path.unlink()
                 # `F151`: and take the directory with it when nothing is left. Declining a channel
-                # left eight empty directories behind - `.claude/rules` and seven skill folders -
+                # left empty directories behind - `.agents/rules` and seven skill folders -
                 # which read as "the standard is installed here" to anyone looking, and to any
                 # tool that tests a path rather than its contents. `_prune_empty` is the same
                 # function `uninstall` uses, and it stops at anything the adopter still owns.
@@ -1078,6 +1079,12 @@ def main(argv: list[str] | None = None) -> int:
                 f"Known: {', '.join(sorted(AGENT_CHANNELS))}",
                 file=sys.stderr,
             )
+            if "claude" in unknown:
+                print(
+                    "Note: the 'claude' channel was replaced by 'agents' (.agents/rules/ and "
+                    ".agents/skills/) in DR-90.",
+                    file=sys.stderr,
+                )
             return 2
         if not agents:
             print(

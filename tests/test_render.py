@@ -9,7 +9,7 @@ what a screen puts on the terminal. Six user-visible defects passed all of them,
 structural checks could only ever have confirmed the mistake, because they were answering a
 different question. This suite asks the question the others could not.
 
-**Properties, not snapshots — deliberately.** `.claude/rules/surfaceplate-tests.md` treats a golden
+**Properties, not snapshots — deliberately.** `.agents/rules/surfaceplate-07-testing.md` treats a golden
 file as an audit trigger and warns that regenerating one to absorb a delta destroys the evidence
 that something changed. A full-screen snapshot of a wizard whose copy is still being tuned would
 churn on every wording change and train exactly that habit. So each check below states a property in

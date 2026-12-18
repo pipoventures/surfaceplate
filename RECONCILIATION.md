@@ -9,7 +9,7 @@ agent channel:
 
 | Channel | Topic documents | Skills |
 |---|---|---|
-| Claude Code | `.claude/rules/surfaceplate-<nn>-<topic>.md` | `.claude/skills/<name>/SKILL.md` |
+| Coding agents (`agents`) | `.agents/rules/surfaceplate-<nn>-<topic>.md` | `.agents/skills/<name>/SKILL.md` |
 | Copilot | `.github/instructions/<nn>-<topic>.instructions.md` | `.github/skills/<name>/SKILL.md` |
 
 If your repository already has a file at one of *those* paths, the installer cannot tell whether it

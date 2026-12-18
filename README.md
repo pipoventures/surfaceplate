@@ -55,7 +55,7 @@ surfaceplate install --target /path/to/your-repo
 surfaceplate check --repo /path/to/your-repo
 ```
 
-`surfaceplate install --agents claude` (or `copilot`) installs only that agent's instruction
+`surfaceplate install --agents agents` (or `copilot`) installs only that agent's instruction
 and skill files; the default installs both, and the choice is recorded and reported.
 
 `surfaceplate doctor --online` says whether the standard you installed is still the published
@@ -149,7 +149,7 @@ framework's oldest open finding.
 | Directory | Contents |
 |---|---|
 | `surfaceplate/` | The installable package. Everything below is inside it — `install_standard.py` and `check_conformance.py` sit at its root, beside the payload they copy. Since `ACT-019` (`DR-31`), this is what `pip install`s, and what `git clone` gives you is this directory's parent. |
-| `surfaceplate/standard/topics/` | Twelve topic documents (`DR-69`), each carrying a normative part and an imperative part. Only the imperative part is emitted per agent at install — Claude Code's `.claude/rules/`, Copilot's `.github/instructions/` — from this one canonical source; the whole file travels to `.standards/topics/` for any agent not emitted for. |
+| `surfaceplate/standard/topics/` | Twelve topic documents (`DR-69`), each carrying a normative part and an imperative part. Only the imperative part is emitted per agent at install — provider-agnostic `.agents/rules/`, Copilot's `.github/instructions/` — from this one canonical source; the whole file travels to `.standards/topics/` for any agent not emitted for. |
 | `surfaceplate/standard/.github/skills/` | Seven task workflows: `change`, `bug-fix`, `review`, `fix-ci`, `dependency-update`, `security-review`, `release`. Each states its required inputs, its gates, and its mandatory stops. |
 | `surfaceplate/standard/.github/workflows/` | The conformance workflow installed into adopting repositories. |
 | `surfaceplate/standard/.githooks/` | The pre-commit hook installed into adopting repositories. It checks the staged snapshot and runs the full conformance check before Git creates a commit. |

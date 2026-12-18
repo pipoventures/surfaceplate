@@ -80,7 +80,7 @@ CONTROL_TOPICS: dict[str, int] = {
 # `.github/copilot-instructions.md` is listed under `copilot` although it is not a payload path:
 # the block upsert creates it, so declining the channel has to skip it there too (`F122`).
 AGENT_CHANNELS: dict[str, tuple[str, ...]] = {
-    "claude": (".claude/rules/", ".claude/skills/"),
+    "agents": (".agents/rules/", ".agents/skills/"),
     "copilot": (".github/instructions/", ".github/skills/", ".github/copilot-instructions.md"),
 }
 
@@ -99,7 +99,7 @@ AGENT_CHANNELS: dict[str, tuple[str, ...]] = {
 # `tests/check_code_registers.py` asserts the two tables name the same channels.
 AGENT_BLOCK_PROSE: dict[str, tuple[str, str, str]] = {
     # channel: (how the block names the agent, where its topics land, where its skills land)
-    "claude": ("Claude Code", ".claude/rules/surfaceplate-*.md", ".claude/skills/*/SKILL.md"),
+    "agents": ("coding agents", ".agents/rules/surfaceplate-*.md", ".agents/skills/*/SKILL.md"),
     "copilot": ("Copilot", ".github/instructions/*.instructions.md", ".github/skills/*/SKILL.md"),
 }
 
@@ -412,7 +412,7 @@ _PINNING_DIRS = ("deps/", "dependencies/", "requirements/", "constraints/")
 # Paths this framework owns. A manifest inside the installed payload is the framework's, not the
 # adopter's, and must never be read as evidence that the adopter has dependencies.
 _FRAMEWORK_OWNED = (
-    ".standards/", ".claude/", ".githooks/",
+    ".standards/", ".agents/", ".githooks/",
     ".github/instructions/", ".github/skills/", ".github/workflows/standards-conformance.yml",
 )
 

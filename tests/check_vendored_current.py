@@ -32,6 +32,7 @@ Usage:
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -53,9 +54,13 @@ def main() -> int:
         print("compare' - it means self-conformance is gone.")
         return 1
 
+    record = json.loads(installed_record.read_text(encoding="utf-8"))
+    chosen = record.get("agents")
+    agents = tuple(chosen) if isinstance(chosen, list) and chosen else None
+
     # Derived from the installer rather than restated, so the set compared here cannot
     # drift from the set actually installed. Same principle as DR-6.
-    payload = install_standard.build_payload(ROOT / "surfaceplate")
+    payload = install_standard.build_payload(ROOT / "surfaceplate", agents=agents)
 
     missing: list[str] = []
     diverged: list[str] = []

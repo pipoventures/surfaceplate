@@ -2780,42 +2780,47 @@ def check_staged_integrity(repo: Path, findings: list[Finding]) -> None:
             )
         )
 
-    code, instructions_raw = git_bytes(repo, "show", f":{COPILOT_INSTRUCTIONS}")
-    if code != 0:
-        findings.append(
-            Finding(
-                "SP040",
-                "The staged snapshot has no Copilot instructions",
-                f"{COPILOT_INSTRUCTIONS} is absent from Git's index.",
-                "Stage the complete installer output.",
-                graceable=False,
-            )
-        )
-        return
-    instructions = normalise(instructions_raw.decode("utf-8", errors="replace"))
-    if BLOCK_BEGIN not in instructions or BLOCK_END not in instructions:
-        findings.append(
-            Finding(
-                "SP040",
-                "The conformance block is absent from the staged snapshot",
-                f"{COPILOT_INSTRUCTIONS} has no managed block in Git's index.",
-                "Stage the complete installer output.",
-                graceable=False,
-            )
-        )
-        return
-    body = instructions.split(BLOCK_BEGIN, 1)[1].split(BLOCK_END, 1)[0]
+    chosen = staged_record.get("agents")
+    block_targets = [AGENTS_FILE]
+    if not isinstance(chosen, list) or "copilot" in chosen:
+        block_targets.insert(0, COPILOT_INSTRUCTIONS)
     expected_block = staged_record.get("conformance_block_digest")
-    if expected_block and sha256_text(body.strip()) != expected_block:
-        findings.append(
-            Finding(
-                "SP040",
-                "The conformance block is altered in the staged snapshot",
-                f"{COPILOT_INSTRUCTIONS} does not match the staged install record.",
-                "Re-run the installer and stage the complete managed block.",
-                graceable=False,
+    for rel in block_targets:
+        code, instructions_raw = git_bytes(repo, "show", f":{rel}")
+        if code != 0:
+            findings.append(
+                Finding(
+                    "SP040",
+                    f"The staged snapshot has no agent instruction file at {rel}",
+                    f"{rel} is absent from Git's index.",
+                    "Stage the complete installer output.",
+                    graceable=False,
+                )
             )
-        )
+            continue
+        instructions = normalise(instructions_raw.decode("utf-8", errors="replace"))
+        if BLOCK_BEGIN not in instructions or BLOCK_END not in instructions:
+            findings.append(
+                Finding(
+                    "SP040",
+                    "The conformance block is absent from the staged snapshot",
+                    f"{rel} has no managed block in Git's index.",
+                    "Stage the complete installer output.",
+                    graceable=False,
+                )
+            )
+            continue
+        body = instructions.split(BLOCK_BEGIN, 1)[1].split(BLOCK_END, 1)[0]
+        if expected_block and sha256_text(body.strip()) != expected_block:
+            findings.append(
+                Finding(
+                    "SP040",
+                    "The conformance block is altered in the staged snapshot",
+                    f"{rel} does not match the staged install record.",
+                    "Re-run the installer and stage the complete managed block.",
+                    graceable=False,
+                )
+            )
 
 
 def check_staged_prerequisites(
