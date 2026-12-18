@@ -114,6 +114,11 @@ PLACEHOLDER_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# `F16` / `DR-22` / `ACT-114`: `placeholder_scan_exemptions[n].rationale` necessarily explains
+# why an artefact contains placeholder tokens and may quote them. Shared by `check_conformance.py`
+# (SP020) and `adopt/wizard.py` (`_verify`) so both apply the exact same narrow exemption.
+EXEMPT_FROM_PROFILE_SCAN = re.compile(r"^placeholder_scan_exemptions\[\d+\]\.rationale$")
+
 # `adoption.review_by` may not sit more than this many days ahead: without a cap an adopter could
 # set it to 2099 and the control would be decorative.
 MAX_REVIEW_HORIZON_DAYS = 400

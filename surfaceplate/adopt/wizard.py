@@ -328,12 +328,13 @@ def _verify(profile: dict, rendered: str, repo: Path) -> None:
             path=described[0][1],
         )
 
-    from surfaceplate import check_conformance
+    from surfaceplate import check_conformance, rules
 
     hits = [
         path_str
         for path_str, value in _walk_strings(reparsed)
         if check_conformance.PLACEHOLDER_PATTERN.search(value)
+        and not rules.EXEMPT_FROM_PROFILE_SCAN.match(path_str)
     ]
     if hits:
         raise WriteRefused(
@@ -883,7 +884,13 @@ def edit(repo: Path, path: str, value: str, *, because: str = "") -> Path:
         new_value = value
     # `F100`: the field's own rule, as the wizard applies it at the field - an untracked artefact,
     # a future date, a workflow that never runs the scanner - and not only the schema afterwards.
-    answer_key, _fixed = provenance.answer_key_for(path, profile)
+    # Hand-authored optional schema blocks (such as `placeholder_scan_exemptions` and
+    # `adopter_canon`, `ACT-114`) have no entry in `provenance`'s rule table and fall back cleanly
+    # to schema + placeholder verification without crashing `edit()`.
+    try:
+        answer_key, _fixed = provenance.answer_key_for(path, profile)
+    except KeyError:
+        answer_key = None
     if answer_key is not None and isinstance(new_value, str):
         spec = _spec_behind(repo, profile, answer_key)
         if spec is not None:
