@@ -90,7 +90,19 @@ class Flow:
         self.origins: dict[str, Origin] = dict(origins or {})
         self.done: list[str] = list(done)
         self.bulk: list[provenance.BulkDecision] = []
-        self.adoption_date = (today or _dt.date.today()).isoformat()
+        if today is None:
+            now = _dt.datetime.now().astimezone().replace(microsecond=0)
+            self.today = now.date()
+            self.adoption_date = self.today.isoformat()
+            self.adoption_moment = now.isoformat()
+        else:
+            self.today = today
+            self.adoption_date = today.isoformat()
+            # A pinned day is for determinism, so keep the instant ON that day rather than
+            # silently returning a real `now` whose date differs from the one asked for.
+            self.adoption_moment = (
+                _dt.datetime.combine(today, _dt.time(12, 0)).astimezone().replace(microsecond=0).isoformat()
+            )
         # `F166`. THE DATE IS FOR THE PROFILE'S "written on" LINE; A GATE BINDS FROM THE INSTANT.
         # `F47`/`ACT-035` established that - a gate adopted midway through a day must be able to
         # say so, or every commit made earlier that same day falls inside its audit window and
@@ -99,12 +111,6 @@ class Flow:
         # created") and NOT here, where the artefact is one the adopter names. So the adopter who
         # supplies their own artefacts got `F47`'s original symptom back, and the one who accepted
         # every scaffold did not - the diligent path was the penalised one.
-        self.adoption_moment = (
-            provenance.now_iso() if today is None
-            # A pinned day is for determinism, so keep the instant ON that day rather than
-            # silently returning a real `now` whose date differs from the one asked for.
-            else _dt.datetime.combine(today, _dt.time(12, 0)).astimezone().replace(microsecond=0).isoformat()
-        )
         self.accepted_scaffold: list[scaffold.Offer] = []
         self.proposals: dict[str, defaults.Proposal] = {}
         # The register of explanation. `DR-47`'s flow has no screen for it; plain English is the
@@ -184,7 +190,7 @@ class Flow:
     # ----------------------------------------------------------------------------------------
 
     def level_plan(self) -> plan.SectionPlan:
-        return plan.section_plan("level", repo=self.repo, state=self.state, found=self.found)
+        return plan.section_plan("level", repo=self.repo, state=self.state, found=self.found, today=self.today)
 
     def recommended_level(self) -> str:
         return plan.recommended_level(self.state.get("risk") or {})[0]
@@ -196,7 +202,7 @@ class Flow:
 
     def _propose_after_level(self) -> None:
         for proposal in defaults.propose_after_level(
-            self.state, found=self.found, adoption_moment=self.adoption_moment
+            self.state, found=self.found, adoption_moment=self.adoption_moment, adoption_date=self.today
         ):
             self.proposals[proposal.field] = proposal
             section = proposal.field.split(".")[0]
@@ -217,12 +223,14 @@ class Flow:
 
     def gate_specs(self) -> tuple[plan.GateSpec, ...]:
         return plan.gate_plan(
-            level=self._level(), builds_ui=self._builds_ui(), mode=self.state["mode"]["mode"], found=self.found
+            level=self._level(), builds_ui=self._builds_ui(), mode=self.state["mode"]["mode"],
+            found=self.found, today=self.today,
         )
 
     def gates_plan(self) -> plan.SectionPlan:
         return plan.gates_plan(
-            level=self._level(), builds_ui=self._builds_ui(), mode=self.state["mode"]["mode"], found=self.found
+            level=self._level(), builds_ui=self._builds_ui(), mode=self.state["mode"]["mode"],
+            found=self.found, today=self.today,
         )
 
     def gate_seeds(self) -> dict[str, object]:
@@ -274,7 +282,7 @@ class Flow:
         above-the-floor list. Presented as one form; empty when there is nothing to ask."""
         fields: list[plan.FieldSpec] = []
         for name in ("controls", "adoption", "wrap"):
-            section = plan.section_plan(name, repo=self.repo, state=self.state, found=self.found)
+            section = plan.section_plan(name, repo=self.repo, state=self.state, found=self.found, today=self.today)
             answered = self.state.get(name) or {}
             for spec in section.fields:
                 key = f"{name}.{spec.id}"
@@ -391,13 +399,16 @@ class Flow:
             framework_version=self.record.get("standard_version", ""),
             framework_digest=self.record.get("framework_digest", ""),
             hooks=str(self.record.get("hooks") or ""),  # `F157`
+            adoption_date=self.adoption_date,
         )
 
     def field_spec(self, key: str) -> plan.FieldSpec | None:
         """The `FieldSpec` behind an answer key, so an edit knows its kind and choices."""
         section, _, field_id = key.partition(".")
         try:
-            section_plan = plan.section_plan(section, repo=self.repo, state=self.state, found=self.found)
+            section_plan = plan.section_plan(
+                section, repo=self.repo, state=self.state, found=self.found, today=self.today
+            )
         except KeyError:
             return None
         return next((s for s in section_plan.fields if s.id == field_id), None)
@@ -408,7 +419,7 @@ class Flow:
         reachable."""
         for name in plan.SECTION_ORDER:
             answered = self.state.get(name) or {}
-            section = plan.section_plan(name, repo=self.repo, state=self.state, found=self.found)
+            section = plan.section_plan(name, repo=self.repo, state=self.state, found=self.found, today=self.today)
             for spec in section.fields:
                 if not spec.applies(answered):
                     continue
@@ -430,7 +441,7 @@ class Flow:
                 # refusal was a dead end unless you had read `scaffold.py`.
                 if str(answered.get(spec.id) or "").strip() in {o.path for o in self.accepted_scaffold}:
                     continue
-                problem = validators.check(spec.validate, answered.get(spec.id), repo=self.repo)
+                problem = validators.check(spec.validate, answered.get(spec.id), repo=self.repo, today=self.today)
                 if problem:
                     return f"{name}.{spec.id}", problem
         return None
@@ -444,7 +455,7 @@ class Flow:
         # error has a line to go to. The first problem is the one named.
         for name in plan.SECTION_ORDER:
             answered = state_for_render.get(name) or {}
-            section = plan.section_plan(name, repo=self.repo, state=self.state, found=self.found)
+            section = plan.section_plan(name, repo=self.repo, state=self.state, found=self.found, today=self.today)
             for spec in section.fields:
                 if spec.applies(answered) and spec.id not in answered:
                     state_for_render.setdefault(name, {})[spec.id] = ""
@@ -453,6 +464,7 @@ class Flow:
             state_for_render,
             framework_version=self.record.get("standard_version", ""),
             framework_digest=self.record.get("framework_digest", ""),
+            adoption_date=self.adoption_date,
         )
         rendered = render.render_profile(profile, written_on=self.adoption_date)
         traced = provenance.trace(profile, state_for_render, {**self.origins, **placeholders})

@@ -250,6 +250,7 @@ standard should prescribe them is a separate question and is not answered here.
 | F157 | `SP038` reported a negative it could not establish: a fresh clone has no hook by construction, so every adopter claiming `local_hook` would have failed CI 30 days after install. `DR-74`'s rule, applied to the case `DR-74` missed | high | Closed — `ACT-096` (`DR-84`), 2026-09-11; answers `H24`; see the body |
 | F162 | The built distribution declared no `readme`, so the PyPI project page would have rendered the summary line and then blank space — and `pyproject.toml` carried a comment asserting that PyPI rendered the README | medium | Closed — `ACT-103`, 2026-09-11; see the body |
 | F163 | `requires-python = ">=3.9"` was **false**, not merely untested: `jsonschema==4.26.0` is a hard dependency requiring `>=3.10`, so the package could never install on 3.9 — and the wrong declaration gave the reader a worse error than the right one would have | medium | Closed — `ACT-104`, 2026-09-11. Raised `low`/`Accepted` hours earlier and reassessed; see the body |
+| F183 | `adopt` read `date.today()` independently across five sites and `tests/adopt_matrix.py` froze `TODAY` at import time, so crossing UTC midnight mid-run wrote `review_by` 179 days after `adoption_date` and failed 264 checks in CI (`50187607467`) | medium | Closed — 2026-12-18 (PR #129); see the body |
 | F182 | `dependabot-alerts-check.yml` never once read the Dependabot alerts API: all ten scheduled runs, 2026-09-21 to 2026-11-23, reported *"Could not reach the Dependabot alerts API"* and went green, while alert #1 (`GHSA-6w46-j5rx-g56g`, already `F131`) was open. The only report of the failure was a Slack post nobody had read since 2026-10-31. Cause: the default `GITHUB_TOKEN` gets HTTP 403 from that endpoint | medium | Closed — `hermes#ACT-295`, 2026-11-28: the workflow was deleted in #126 (`88e0c9e`); GitHub emails the maintainer Dependabot alerts directly; no token was created (`H32`) |
 | F181 | `CHANGELOG.md` does not announce `SP061`, a blocking, never-graced check that fails an adopter with a repeated YAML key on upgrade, even inside the grace window (`DR-89`). It says nothing of the other two adopter-visible changes since `0.18.0` either (`ACT-113`'s `SP039` fix, `ACT-116`'s `adopt` refusal). Its `## Unreleased` section still holds `0.16.1`-era items above the `0.18.0` heading. The only safeguard is step 5 of the release skill, and it has already missed once, at `0.18.0` | medium | Closed — `ACT-117`, 2026-09-24: changelog reconciled, and entries now land with the change; see the body |
 | F180 | `adopt --edit`, `--repin` and `--answers` read with `safe_load` and then rewrite a whole profile, so a repeated key was resolved to its last value and the first dropped **silently**: an `--edit` of `owner` changed a repeated `display_name` and recorded only the `owner` change. Established by effect against this repository's own profile, with a negative control. The wizard-side twin of `F179`, left out of scope by `DR-89` and named there as untested | medium | Closed — `ACT-116`, 2026-09-24; see the body |
@@ -1626,6 +1627,40 @@ records fail the control's schema is never proposed; otherwise nothing is propos
 field is asked with its seed row first.
 
 **Closed by `ACT-054` (`DR-51` (5)), 2026-09-02.** a record directory is proposed only where its name carries the control's words and every YAML record in it passes the control's schema (`discover.register_dirs_that_fit`, judged against the vendored schema, which is why `adopt` runs only on an installed repository); otherwise nothing is proposed and the field is asked with its seed row first; the fitting directories lead the offer. Found on the way: a directory named for a control that holds no records yet - which is what every seeded directory is - was not offered at all, so a seed would have vanished from the offer the moment it was created; such a directory is offered now. `tests/test_discover.py::test_record_directories_and_archived_documents_are_never_proposed`, seen to fail on all four controls.
+
+## F183 — Crossing midnight split `adopt`'s clock reads and broke the 180-day `review_by` invariant
+
+**Severity: medium. Closed — 2026-12-18 (PR #129).** Exposed in CI run `50187607467` on PR #129
+(`act/provider-agnostic-agents`), whose own diff touched only `activity/register.md` and
+`surfaceplate/MANIFEST.sha256`.
+
+`Standard self-check / Contract and installer tests` started `tests/test_adopt_matrix.py` at
+`2026-12-17T23:59:13Z` and crossed UTC midnight (`2026-12-18T00:00:00Z`) during case `T2-061`,
+failing `264 failed, 44805 passed; 208 runs`. On `T2-061`, the wizard proposed `adoption.review_by`
+before midnight (`2027-06-15`) and wrote `adoption.adoption_date` after midnight (`2026-12-18`),
+leaving `review_by` 179 days after `adoption_date` instead of 180.
+
+**Two defects combined** (extending the clock-split fragility recorded as `FACT` under `F126`):
+
+1. **Product defect in `surfaceplate/adopt/`.** `Flow.__init__` pinned `self.adoption_date` once,
+   but `defaults.propose_adoption`, `sections.build_adoption`, `plan._gate_fields`,
+   `plan.adoption_plan`, and `validators` (`effective_from`, `review_by`, `revisit_by`) each
+   called `_dt.date.today()` independently. A run spanning midnight could disagree between its
+   proposed defaults, field validation, and final written profile.
+2. **Test harness defect in `tests/adopt_matrix.py`.** `TODAY = _dt.date.today()` was frozen once
+   at module import time and asserted against every case's `adoption_date` and `review_by` (and
+   passed to `check_conformance.evaluate`), so every case after `T2-061` failed once midnight
+   passed.
+
+**Fix.** `Flow` now captures the clock once at construction (`self.today`, `self.adoption_date`,
+`self.adoption_moment`) and passes that single date through `defaults`, `plan`, `validators`, and
+`sections` (including `wizard.propose` and `wizard.assemble`); optional keyword defaults keep
+existing external callers unchanged. In `tests/adopt_matrix.py`, `TODAY` remains only as the
+fixture-build anchor (`build_shape` and `effective-from-before-history`), while each case reads
+the clock fresh, compares twin profiles across a single midnight rollover cleanly, and passes the
+current date to `check_conformance.evaluate`. Verified by the regression test
+`tests/test_adopt.py::test_single_clock_read_across_midnight` (pinning `today=yesterday` across the
+full `Flow` lifecycle) and by `tests/test_adopt_matrix.py`.
 
 ## F182 — The Dependabot check never read the API it existed to read, and reported that only to Slack
 

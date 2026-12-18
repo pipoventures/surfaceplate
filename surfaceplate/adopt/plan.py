@@ -974,8 +974,14 @@ _GATE_STATUS_CHOICES = (
 
 
 def _gate_fields(
-    gate_id: str, *, mandatory: bool, auto_status: str, found: discover.Discovered
+    gate_id: str,
+    *,
+    mandatory: bool,
+    auto_status: str,
+    found: discover.Discovered,
+    today: _dt.date | None = None,
 ) -> tuple[FieldSpec, ...]:
+    day = today or _dt.date.today()
     fields: list[FieldSpec] = []
 
     if not mandatory and not auto_status:
@@ -1041,7 +1047,7 @@ def _gate_fields(
                 "YYYY-MM-DD, or a full instant. History before this is out of scope for the audit, "
                 "so an earlier value examines MORE of your history, never less"
             ),
-            default=_dt.date.today().isoformat(),
+            default=day.isoformat(),
             validate="effective_from",
             depends_on=None if mandatory else ("status", required_when),
             decides="how far back the audit looks: commits before this date are out of scope (SP033 to SP035)",
@@ -1131,7 +1137,12 @@ def _gate_fields(
 
 
 def gate_plan(
-    *, level: str, builds_ui: bool, mode: str, found: discover.Discovered | None = None
+    *,
+    level: str,
+    builds_ui: bool,
+    mode: str,
+    found: discover.Discovered | None = None,
+    today: _dt.date | None = None,
 ) -> tuple[GateSpec, ...]:
     """The gates this run actually asks about, in `core/PREREQUISITE_GATES.md`'s catalogue order.
 
@@ -1157,7 +1168,9 @@ def gate_plan(
                 section="Work and decisions",
                 explanation=explanations.explain("work_registration", mode),
                 mandatory=True,
-                fields=_gate_fields("work_registration", mandatory=True, auto_status="", found=found),
+                fields=_gate_fields(
+                    "work_registration", mandatory=True, auto_status="", found=found, today=today
+                ),
             ),
         )
 
@@ -1175,7 +1188,7 @@ def gate_plan(
                     mandatory=is_mandatory,
                     auto_status=auto_status,
                     fields=_gate_fields(
-                        gate_id, mandatory=is_mandatory, auto_status=auto_status, found=found
+                        gate_id, mandatory=is_mandatory, auto_status=auto_status, found=found, today=today
                     ),
                 )
             )
@@ -1183,11 +1196,16 @@ def gate_plan(
 
 
 def gates_plan(
-    *, level: str, builds_ui: bool, mode: str, found: discover.Discovered | None = None
+    *,
+    level: str,
+    builds_ui: bool,
+    mode: str,
+    found: discover.Discovered | None = None,
+    today: _dt.date | None = None,
 ) -> SectionPlan:
     """The gate catalogue as a `SectionPlan`, so the screen↔plan join test has one rule for every
     section including this one. Its `fields` are every gate's fields, prefixed by gate id."""
-    specs = gate_plan(level=level, builds_ui=builds_ui, mode=mode, found=found)
+    specs = gate_plan(level=level, builds_ui=builds_ui, mode=mode, found=found, today=today)
     # `DR-56`: the floor first, as the screen shows it; the profile itself keeps catalogue order
     # because `sections.build_gates` walks `gate_plan`, not this.
     specs = tuple(s for s in specs if s.mandatory) + tuple(s for s in specs if not s.mandatory)
@@ -1234,7 +1252,7 @@ def gates_plan(
 # ---------------------------------------------------------------------------------------------
 
 
-def adoption_plan(*, owner: str, hooks: str = "") -> SectionPlan:
+def adoption_plan(*, owner: str, hooks: str = "", today: _dt.date | None = None) -> SectionPlan:
     """`hooks` is the install record's own `hooks` value, never an answer (`F156`, `DR-83`).
 
     Asked ONLY of a repository installed with `--chain`. Everyone else is not shown a question
@@ -1270,7 +1288,7 @@ def adoption_plan(*, owner: str, hooks: str = "") -> SectionPlan:
             FieldSpec(
                 id="review_by",
                 label="Review by",
-                default=(_dt.date.today() + _dt.timedelta(days=180)).isoformat(),
+                default=((today or _dt.date.today()) + _dt.timedelta(days=180)).isoformat(),
                 help="180 days is the suggested interval; the checker fails once this date passes",
                 validate="review_by",
                 decides="the date the checker fails this profile unless it has been reviewed by then (SP025), at most 400 days out (SP026)",
@@ -1412,7 +1430,12 @@ def recap_lines(state: dict) -> tuple[str, ...]:
 
 
 def section_plan(
-    name: str, *, repo: Path, state: dict, found: discover.Discovered | None = None
+    name: str,
+    *,
+    repo: Path,
+    state: dict,
+    found: discover.Discovered | None = None,
+    today: _dt.date | None = None,
 ) -> SectionPlan:
     """The plan for one section, given everything answered before it.
 
@@ -1456,9 +1479,9 @@ def section_plan(
         scanner = str((state.get("controls") or {}).get("scanner.name") or discover.DEFAULT_SCANNER)
         return controls_plan(level=level, mode=mode, found=found, scanner=scanner)
     if name == "gates":
-        return gates_plan(level=level, builds_ui=builds_ui, mode=mode, found=found)
+        return gates_plan(level=level, builds_ui=builds_ui, mode=mode, found=found, today=today)
     if name == "adoption":
-        return adoption_plan(owner=owner, hooks=found.hooks)
+        return adoption_plan(owner=owner, hooks=found.hooks, today=today)
     if name == "wrap":
         return wrap_plan()
     raise KeyError(f"unknown section: {name!r}")

@@ -21,6 +21,7 @@ authority.
 
 from __future__ import annotations
 
+import datetime as _dt
 from pathlib import Path
 
 from surfaceplate import rules
@@ -60,10 +61,10 @@ def date(value: str) -> str | None:
     return None if rules.iso_date(value) else DATE_FORM
 
 
-def effective_from(value: str) -> str | None:
+def effective_from(value: str, *, today: _dt.date | None = None) -> str | None:
     """A date, or a full instant (`DR-44`), and never in the future: `SP033` refuses a gate dated
     later, so accepting one here would write a profile that fails its first check."""
-    state, _day = rules.effective_from_state(value)
+    state, _day = rules.effective_from_state(value, today)
     if state == "absent":
         return BLANK
     if state == "unreadable":
@@ -73,9 +74,9 @@ def effective_from(value: str) -> str | None:
     return None
 
 
-def review_by(value: str) -> str | None:
+def review_by(value: str, *, today: _dt.date | None = None) -> str | None:
     """Between today and today plus 400 days - `SP025` and `SP026`'s window, held in `rules`."""
-    state, _day = rules.review_by_state(value)
+    state, _day = rules.review_by_state(value, today)
     if state == "absent":
         return BLANK
     if state == "unreadable":
@@ -87,9 +88,9 @@ def review_by(value: str) -> str | None:
     return None
 
 
-def revisit_by(value: str) -> str | None:
+def revisit_by(value: str, *, today: _dt.date | None = None) -> str | None:
     """Not yet past - `SP054`'s rule, held in `rules`."""
-    state, _day = rules.revisit_by_state(value)
+    state, _day = rules.revisit_by_state(value, today)
     if state == "absent":
         return BLANK
     if state == "unreadable":
@@ -189,13 +190,17 @@ _ARGUMENT_VALIDATORS = {
     "scanner_workflow": scanner_workflow,
 }
 
+_DATE_VALIDATORS = {"effective_from", "review_by", "revisit_by"}
+
 _REPO_VALIDATORS = {
     "tracked_path": tracked_path,
     "ci_step": ci_step,
 }
 
 
-def check(name: str, value: object, *, repo: Path | None = None) -> str | None:
+def check(
+    name: str, value: object, *, repo: Path | None = None, today: _dt.date | None = None
+) -> str | None:
     """Apply the validator `name` to `value`. An empty name means anything is acceptable,
     including blank - used for booleans and for genuinely optional fields such as `human_roles`.
 
@@ -221,4 +226,6 @@ def check(name: str, value: object, *, repo: Path | None = None) -> str | None:
         return _ARGUMENT_VALIDATORS[name](value, repo, argument)
     if name in _REPO_VALIDATORS:
         return _REPO_VALIDATORS[name](value, repo)
+    if name in _DATE_VALIDATORS:
+        return _VALIDATORS[name](value, today=today)
     return _VALIDATORS[name](value)

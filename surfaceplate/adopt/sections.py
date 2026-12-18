@@ -261,14 +261,21 @@ def build_gates(answers: dict, *, level: str, builds_ui: bool, mode: str, hooks:
     return gates
 
 
-def build_adoption(answers: dict, *, framework_version: str, framework_digest: str) -> dict:
-    """`adoption_date` is today's date, and `framework_version`/`framework_digest` come from the
-    install record - the three values in this profile the tool legitimately supplies, each named in
-    the provenance allow-list rather than left to be noticed."""
+def build_adoption(
+    answers: dict,
+    *,
+    framework_version: str,
+    framework_digest: str,
+    adoption_date: str | None = None,
+) -> dict:
+    """`adoption_date` is today's date (or the run's pinned date when supplied), and
+    `framework_version`/`framework_digest` come from the install record - the three values in this
+    profile the tool legitimately supplies, each named in the provenance allow-list rather than
+    left to be noticed."""
     result: dict = {
         "framework_version": framework_version,
         "framework_digest": framework_digest,
-        "adoption_date": _dt.date.today().isoformat(),
+        "adoption_date": adoption_date or _dt.date.today().isoformat(),
         "review_by": answers["review_by"],
         "framework_maintainer": answers["framework_maintainer"],
         "repository_classification": answers["repository_classification"],
@@ -309,9 +316,16 @@ def build_wrap(answers: dict) -> dict:
     }
 
 
-def build_profile(state: dict, *, framework_version: str, framework_digest: str, hooks: str = "") -> dict:
+def build_profile(
+    state: dict,
+    *,
+    framework_version: str,
+    framework_digest: str,
+    hooks: str = "",
+    adoption_date: str | None = None,
+) -> dict:
     """The whole profile, from every section's answers. Pure - the same state always produces the
-    same dict, apart from `adoption_date`, which is today's."""
+    same dict, apart from `adoption_date`, which defaults to today's when omitted."""
     level = state["level"]["conformance_level"]
     builds_ui = bool(state["stack"]["builds_user_interface"])
     mode = state["mode"]["mode"]
@@ -332,6 +346,7 @@ def build_profile(state: dict, *, framework_version: str, framework_digest: str,
         state["adoption"],
         framework_version=framework_version,
         framework_digest=framework_digest,
+        adoption_date=adoption_date,
     )
     wrap = build_wrap(state["wrap"])
 
